@@ -560,6 +560,34 @@ main {
 .controle a {
   color: var(--accent);
 }
+.client h2 {
+  margin: 12px 0 8px;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.client p {
+  margin: 0 0 12px;
+  color: var(--texte-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.client .bouton {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin: 20px 0 12px;
+  text-decoration: none;
+}
+
+.client .controle {
+  margin-bottom: 4px;
+}
+
+.mode-client #mastercode-install {
+  display: none !important;
+}
 .ligne-detail {
   display: block;
   color: var(--texte-2);
@@ -757,6 +785,12 @@ main {
     <span class="outil-info">Reprendre où tu en étais</span>
   </span>
 </button>
+<button id="btn-clients" class="outil" type="button">
+  <span>
+    <span class="outil-nom">Clients</span>
+    <span class="outil-info">Préparer une app sur le compte du client</span>
+  </span>
+</button>
 <button id="btn-verifier" class="outil" type="button">
   <span>
     <span class="outil-nom">Vérifier Bzone</span>
@@ -772,6 +806,7 @@ main {
     <ul id="liste-projets" class="liste"></ul>
   </section>
 <section id="vue-projet" class="bord" hidden></section>
+<section id="vue-client" class="client" aria-live="polite" hidden></section>
 </main>
 
 <div id="voile" class="voile" hidden>
@@ -838,6 +873,20 @@ const PERMISSIONS = [
   'https://www.googleapis.com/auth/datastore',
   'https://www.googleapis.com/auth/userinfo.email'
 ];
+// Demandées au client seulement : créer son projet, y ajouter Firebase et donner l'accès.
+const PERMISSIONS_CLIENT = [
+  'https://www.googleapis.com/auth/cloudplatformprojects',
+  'https://www.googleapis.com/auth/firebase',
+  'https://www.googleapis.com/auth/userinfo.email'
+];
+// Seul compte qui reçoit l'accès aux projets des clients. Il est écrit ici, et jamais dans le lien :
+// ainsi, un faux lien ne peut pas donner l'accès à quelqu'un d'autre.
+const PROPRIETAIRE = {
+  nom: 'Brahim Laiche',
+  email: 'brahimlaiche14@gmail.com'
+};
+// Gérer Firebase et activer ses services. Le client reste seul propriétaire.
+const ROLES_CLIENT = ['roles/firebase.admin', 'roles/serviceusage.serviceUsageAdmin'];
 
 const CLE_EMAIL = 'bzone_email';
 const CLE_DERNIER = 'bzone_dernier_projet';
@@ -855,6 +904,7 @@ const etat = {
   modale: null,
   panneau: null,
   vue: 'accueil',
+  client: null,
   app: null,
   alertes: {},
   bilans: {},
@@ -923,40 +973,43 @@ function jetonValide() {
 
 // À appeler directement depuis un appui, sinon le navigateur bloque la fenêtre Google.
 function seConnecter() {
+  const permissions = etat.client ? PERMISSIONS_CLIENT : PERMISSIONS;
   if (jetonValide()) {
     return Promise.resolve();
   }
 
   return new Promise((resoudre, rejeter) => {
     if (!window.google || !google.accounts || !google.accounts.oauth2) {
-      rejeter(erreurConnexion('La connexion Google n’est pas encore chargée. Vérifie ta connexion internet, puis réessaie.'));
+      rejeter(erreurConnexion('La connexion Google n’est pas encore chargée. Il faut vérifier la connexion internet, puis réessayer.'));
       return;
     }
 
     const client = google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
-      scope: PERMISSIONS.join(' '),
-      login_hint: lireMemo(CLE_EMAIL),
-      prompt: '',
+      scope: permissions.join(' '),
+      login_hint: etat.client ? '' : lireMemo(CLE_EMAIL),
+      prompt: etat.client ? 'select_account' : '',
       callback: (reponse) => {
         if (reponse.error) {
           rejeter(erreurConnexion('Google a refusé la connexion : ' + (reponse.error_description || reponse.error)));
           return;
         }
-        if (!google.accounts.oauth2.hasGrantedAllScopes(reponse, ...PERMISSIONS)) {
-          rejeter(erreurConnexion('Il manque une autorisation. Reconnecte-toi et coche toutes les cases.'));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(reponse, ...permissions)) {
+          rejeter(erreurConnexion('Il manque une autorisation. Il faut se reconnecter et cocher toutes les cases.'));
           return;
         }
         // Le jeton reste en mémoire seulement : rien n'est enregistré sur le téléphone.
         etat.jeton = reponse.access_token;
         etat.expiration = Date.now() + (Number(reponse.expires_in) - 60) * 1000;
-        chargerCompte();
+        if (!etat.client) {
+          chargerCompte();
+        }
         resoudre();
       },
       error_callback: (erreur) => {
         const messages = {
           popup_closed: 'La fenêtre Google a été fermée avant la fin.',
-          popup_failed_to_open: 'La fenêtre Google a été bloquée. Autorise les pop-ups pour ce site.'
+          popup_failed_to_open: 'La fenêtre Google a été bloquée. Il faut autoriser les pop-ups pour ce site.'
         };
         rejeter(erreurConnexion(messages[erreur.type] || 'La connexion Google a échoué.'));
       }
@@ -2966,6 +3019,369 @@ function verifierBzone() {
       <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier le rapport</button>`;
   }, false);
 }
+function ouvrirClients() {
+  ouvrirPanneau('Clients', 'Chaque projet est créé sur le compte du client', async (panneau) => {
+    const [fiches, projets] = await Promise.all([lireBzone('clients'), lireProjets()]);
+    const clients = Object.entries(fiches || {})
+      .map(([projetId, fiche]) => ({ projetId, ...fiche, pret: projets.some((p) => p.id === projetId) }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    panneau.choix = [nouveauClient, ...clients.map((client) => () => ouvrirClient(client))];
+    return `
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Nouveau client</button>
+      ${clients.length ? '' : '<p class="aide">Aucun client pour le moment.</p>'}
+      ${clients.map((client, i) => `
+        <button class="ligne" type="button" data-action="choisir" data-index="${i + 1}">
+          ${echapper(client.nom)}
+          <span class="ligne-detail">${echapper(client.app)} : ${client.pret ? 'projet prêt' : 'en attente du client'}</span>
+        </button>`).join('')}`;
+  });
+}
+function nouveauClient() {
+  ouvrirPanneau('Nouveau client', 'Bzone prépare le lien à lui envoyer', async () => {
+    const compte = await appelGoogle('https://www.googleapis.com/oauth2/v3/userinfo');
+    if (String(compte.email).toLowerCase() !== PROPRIETAIRE.email.toLowerCase()) {
+      return `<div class="alerte">${listeAlertes([`Tu es connecté avec ${compte.email}, mais le code donne l’accès à ${PROPRIETAIRE.email}. Corrige l’adresse du bloc const:PROPRIETAIRE dans Bcode avant de créer un lien.`])}</div>`;
+    }
+    if (!etat.depots.length) {
+      await chargerDepots();
+    }
+    const choixApp = etat.depots.length
+      ? `<select id="client-app" class="recherche">
+          ${etat.depots.map((d) => `<option>${echapper(d.name)}</option>`).join('')}
+        </select>`
+      : '<input id="client-app" class="recherche" type="text" autocomplete="off">';
+    return `
+      <label class="champ"><span>Nom du client ou du commerce</span><input id="client-nom" class="recherche" type="text" maxlength="60" autocomplete="off"></label>
+      <label class="champ"><span>Son adresse Gmail</span><input id="client-email" class="recherche" type="email" autocomplete="off" autocapitalize="off"></label>
+      <label class="champ"><span>App à installer</span>${choixApp}</label>
+      <button class="bouton bouton-principal" type="button" data-action="creer-client">Préparer le lien</button>`;
+  });
+}
+async function creerClient(bouton) {
+  const nom = $('client-nom').value.trim();
+  const email = $('client-email').value.trim().toLowerCase();
+  const app = $('client-app').value.trim();
+  if (!nom || !app) {
+    signaler(bouton, 'Remplis tous les champs');
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    signaler(bouton, 'Adresse e-mail incorrecte');
+    return;
+  }
+  if (email === PROPRIETAIRE.email.toLowerCase()) {
+    signaler(bouton, 'Mets l’adresse du client');
+    return;
+  }
+  const client = { projetId: creerProjetId(app, nom), nom, email, app, date: new Date().toISOString() };
+  bouton.disabled = true;
+  try {
+    await seConnecter();
+    await ecrireBzone(`clients/${client.projetId}`, { nom, email, app, date: client.date });
+    ouvrirClient(client);
+  } catch (erreur) {
+    // On garde le formulaire rempli.
+    signaler(bouton, erreur.message);
+  } finally {
+    bouton.disabled = false;
+  }
+}
+function sansAccents(texte) {
+  return texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+// Google demande un identifiant unique au monde : 6 à 30 caractères, commençant par une lettre.
+function creerProjetId(app, nom) {
+  const base = sansAccents(`${app}-${nom}`).toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^[^a-z]+/, '')
+    .replace(/google|ssl|null|undefined/g, '')
+    .slice(0, 22)
+    .replace(/^-+|-+$/g, '')
+    .replace(/-+/g, '-') || 'app';
+  const hasard = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => (n % 36).toString(36)).join('');
+  return `${base}-${hasard}`;
+}
+function lienClient(client) {
+  const infos = JSON.stringify({ nom: client.nom, app: client.app, projet: client.projetId });
+  const octets = new TextEncoder().encode(infos);
+  const code = btoa(String.fromCharCode(...octets)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${location.origin}${location.pathname}#client=${code}`;
+}
+function ouvrirClient(client) {
+  ouvrirPanneau(client.nom, client.app, (panneau) => {
+    panneau.client = client;
+    panneau.textes = [
+      client.email,
+      `Bonjour, voici le lien pour préparer votre application ${client.app} sur votre compte Google :\n\n${lienClient(client)}\n\nOuvrez-le avec ${client.email}, puis suivez les indications. Cela prend environ deux minutes.`
+    ];
+    const retirer = '<button class="bouton" type="button" data-action="retirer-client">Retirer de la liste</button>';
+    if (client.pret) {
+      return `
+        <p class="aide">Le projet est prêt sur le compte du client, et tu y as accès.</p>
+        <button class="bouton bouton-principal" type="button" data-action="projet-client">Ouvrir le projet</button>
+        ${retirer}`;
+    }
+    return `
+      <h3>1. Autorise son adresse</h3>
+      <p class="aide">Copie son adresse, ouvre Google, puis ajoute-la dans « Test users ».</p>
+      <button class="bouton" type="button" data-action="copier-config" data-index="0">Copier ${echapper(client.email)}</button>
+      <a class="ligne" href="https://console.cloud.google.com/auth/audience?project=${PROJET_BZONE}" target="_blank" rel="noopener">Ouvrir « Test users »</a>
+      <h3>2. Envoie-lui le lien</h3>
+      ${navigator.share ? '<button class="bouton bouton-principal" type="button" data-action="partager-client">Partager le message</button>' : ''}
+      <button class="bouton" type="button" data-action="copier-config" data-index="1">Copier le message</button>
+      <p class="aide">Quand il aura terminé, son projet passera à « projet prêt » dans Clients.</p>
+      ${retirer}`;
+  }, false);
+}
+function ouvrirProjetClient() {
+  const { projetId } = etat.panneau.client;
+  window.addEventListener('popstate', async () => {
+    history.pushState({ vue: 'firebase' }, '');
+    montrerVue('firebase');
+    await chargerProjets();
+    const app = etat.apps.find((a) => a.projet.id === projetId);
+    if (app && etat.vue === 'firebase') {
+      ouvrirProjet(app);
+    }
+  }, { once: true });
+  history.back();
+}
+// Efface seulement la fiche dans Bzone : le projet du client n'est pas touché.
+async function retirerClient(bouton) {
+  if (!bouton.dataset.confirme) {
+    bouton.dataset.confirme = '1';
+    bouton.textContent = 'Toucher encore pour retirer (son projet reste intact)';
+    return;
+  }
+  bouton.disabled = true;
+  try {
+    await seConnecter();
+    await ecrireBzone(`clients/${etat.panneau.client.projetId}`, null);
+    ouvrirClients();
+  } catch (erreur) {
+    bouton.disabled = false;
+    signaler(bouton, erreur.message);
+  }
+}
+// Lit le lien envoyé au client. Renvoie null pour une ouverture normale de Bzone.
+function lireInvitation() {
+  if (!location.hash.startsWith('#client=')) {
+    return null;
+  }
+  try {
+    const code = location.hash.slice(8).replace(/-/g, '+').replace(/_/g, '/');
+    const octets = Uint8Array.from(atob(code), (c) => c.charCodeAt(0));
+    const { nom, app, projet } = JSON.parse(new TextDecoder().decode(octets));
+    if (nom && app && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projet)) {
+      return { nom: String(nom), app: String(app), projet, faites: 0 };
+    }
+  } catch (e) {
+    // Lien coupé ou modifié : la page l'explique au client.
+  }
+  return { invalide: true };
+}
+// Page vue par le client.
+function afficherClient() {
+  const { nom, app, invalide } = etat.client;
+  document.body.classList.add('mode-client');
+  if (invalide) {
+    $('vue-client').innerHTML = `<h2>Ce lien est incomplet</h2><p>Demandez un nouveau lien à ${PROPRIETAIRE.nom}.</p>`;
+    return;
+  }
+  document.title = app;
+  $('vue-client').innerHTML = `
+    <p>Bonjour ${echapper(nom)},</p>
+    <h2>Préparons votre application ${echapper(app)}</h2>
+    <p>En continuant, cette page va :</p>
+    <div class="controle"><strong>Créer un projet sur votre compte Google</strong><p>Il vous appartient. Aucune carte bancaire n’est demandée.</p></div>
+    <div class="controle"><strong>Donner l’accès à ce projet à ${PROPRIETAIRE.nom}</strong><p>${PROPRIETAIRE.email} pourra installer et gérer l’application et ses données. Vos e-mails, vos fichiers et votre mot de passe ne lui sont pas accessibles.</p></div>
+    <button id="btn-client" class="bouton bouton-principal" type="button">Continuer avec Google</button>
+    <p>Google peut indiquer que l’application n’est pas validée, car c’est un outil privé. Vérifiez que ce lien vous a bien été envoyé par ${PROPRIETAIRE.nom} avant de continuer, puis cochez toutes les autorisations.</p>`;
+  $('btn-client').addEventListener('click', preparerProjetClient);
+}
+// Chaque étape vérifie d'abord si elle est déjà faite : on peut relancer sans risque.
+async function preparerProjetClient() {
+  const invitation = etat.client;
+  const etapes = [
+    ['Création du projet', creerProjetClient],
+    ['Ajout de Firebase', ajouterFirebase],
+    [`Accès pour ${PROPRIETAIRE.nom}`, donnerAcces]
+  ];
+  const zone = $('vue-client');
+  try {
+    if (!jetonValide()) {
+      zone.innerHTML = '<div class="chargement">Connexion à Google…</div>';
+      await seConnecter();
+      const { email } = await appelGoogle('https://www.googleapis.com/oauth2/v3/userinfo');
+      if (String(email).toLowerCase() === PROPRIETAIRE.email.toLowerCase()) {
+        etat.jeton = null;
+        throw erreurConnexion(`Le projet doit être créé avec votre compte, pas avec celui de ${PROPRIETAIRE.nom}. Choisissez un autre compte.`);
+      }
+      invitation.email = email;
+      invitation.faites = 0;
+    }
+    while (invitation.faites < etapes.length) {
+      zone.innerHTML = `
+        <h2>Préparation en cours</h2>
+        <p>Gardez cette page ouverte. Cela peut prendre une à deux minutes.</p>
+        ${etapes.map(([titre], i) => `
+          <div class="controle">
+            <strong>${titre}</strong>
+            <p class="${i < invitation.faites ? 'controle-ok' : ''}">${i < invitation.faites ? 'Terminé' : (i === invitation.faites ? 'En cours…' : 'À venir')}</p>
+          </div>`).join('')}`;
+      await etapes[invitation.faites][1](invitation);
+      invitation.faites += 1;
+    }
+    zone.innerHTML = `
+      <h2>C’est prêt</h2>
+      <p>Le projet a été créé sur le compte ${echapper(invitation.email)}. ${PROPRIETAIRE.nom} peut maintenant installer votre application.</p>
+      <p>Vous pouvez fermer cette page.</p>`;
+  } catch (erreur) {
+    afficherErreurClient(erreur);
+  }
+}
+function afficherErreurClient(erreur) {
+  let titre = 'La préparation s’est arrêtée';
+  let texte = erreur.message;
+  let lien = '';
+  if (erreur.conditions) {
+    titre = 'Une dernière chose à accepter';
+    texte = 'Google demande d’accepter ses conditions d’utilisation, une seule fois. '
+      + (erreur.aide || 'Ouvrez la page avec le même compte, acceptez-les, puis revenez ici et touchez « Réessayer ».');
+    lien = `<a class="bouton bouton-principal" href="${erreur.conditions}" target="_blank" rel="noopener">Ouvrir la page Google</a>`;
+  } else if (erreur.reseau) {
+    texte = 'Impossible de joindre Google. Vérifiez votre connexion internet, puis réessayez.';
+  } else if (erreur.connexion) {
+    titre = 'Connexion à terminer';
+    texte = /^Ta session/.test(texte) ? 'La session Google a expiré. Reconnectez-vous pour reprendre.' : texte;
+  }
+  $('vue-client').innerHTML = `
+    <h2>${titre}</h2>
+    <p>${echapper(texte)}</p>
+    ${lien}
+    <button id="btn-client" class="bouton ${lien ? '' : 'bouton-principal'}" type="button">Réessayer</button>
+    <p>Si Google affiche « Accès bloqué » ou si le problème continue, envoyez une capture d’écran à ${PROPRIETAIRE.nom}, avec l’adresse Google que vous utilisez.</p>
+    ${erreur.conditions ? `<p>Détail : ${echapper(erreur.message)}</p>` : ''}`;
+  $('btn-client').addEventListener('click', preparerProjetClient);
+}
+const API_PROJETS = 'https://cloudresourcemanager.googleapis.com/v1/';
+const API_FIREBASE = 'https://firebase.googleapis.com/v1beta1/';
+function attendre(secondes) {
+  return new Promise((resoudre) => {
+    setTimeout(resoudre, secondes * 1000);
+  });
+}
+// Google crée les projets en arrière-plan : on attend la fin, trois minutes au plus.
+async function suivreOperation(api, operation) {
+  let suivi = operation;
+  for (let essai = 0; !suivi.done; essai += 1) {
+    if (essai === 60) {
+      throw new Error('Google met plus de temps que prévu. Réessayez dans quelques minutes : la préparation reprendra où elle en était.');
+    }
+    await attendre(3);
+    suivi = await appelGoogle(api + operation.name);
+  }
+  if (suivi.error) {
+    throw new Error('Google n’a pas pu terminer cette étape. ' + (suivi.error.message || ''));
+  }
+}
+// Google répond 403 ou 404 quand le projet n'existe pas encore.
+async function lireSiPresent(url) {
+  try {
+    return await appelGoogle(url);
+  } catch (erreur) {
+    if (erreur.statut === 403 || erreur.statut === 404) {
+      return null;
+    }
+    throw erreur;
+  }
+}
+async function creerProjetClient({ projet, app, nom }) {
+  const existant = await lireSiPresent(`${API_PROJETS}projects/${projet}`);
+  if (existant) {
+    if (existant.lifecycleState !== 'ACTIVE') {
+      throw new Error(`Ce projet a été supprimé. Demandez un nouveau lien à ${PROPRIETAIRE.nom}.`);
+    }
+    return;
+  }
+  // Google limite le nom à 30 caractères simples, avec un minimum de 4.
+  const titre = sansAccents(`${app} ${nom}`).replace(/[^a-zA-Z0-9 -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 30).trim();
+  try {
+    const operation = await envoyerJson(API_PROJETS + 'projects', { projectId: projet, name: titre.length < 4 ? projet : titre });
+    await suivreOperation(API_PROJETS, operation);
+  } catch (erreur) {
+    if (erreur.statut === 409) {
+      throw new Error(`Ce lien a déjà servi avec un autre compte Google. Reprenez avec ce compte, ou demandez un nouveau lien à ${PROPRIETAIRE.nom}.`);
+    }
+    if (/terms of service/i.test(erreur.message)) {
+      erreur.conditions = 'https://console.cloud.google.com/';
+    }
+    throw erreur;
+  }
+}
+async function ajouterFirebase({ projet }) {
+  for (let essai = 1; ; essai += 1) {
+    if (await lireSiPresent(`${API_FIREBASE}projects/${projet}`)) {
+      return;
+    }
+    try {
+      const operation = await appelGoogle(`${API_FIREBASE}projects/${projet}:addFirebase`, { method: 'POST' });
+      await suivreOperation(API_FIREBASE, operation);
+      return;
+    } catch (erreur) {
+      if (erreur.statut === 409) {
+        return;
+      }
+      if (erreur.statut !== 403 && erreur.statut !== 404) {
+        throw erreur;
+      }
+      // Un projet tout neuf met quelques secondes à être reconnu. Si le refus dure,
+      // c'est en général que les conditions de Firebase ne sont pas encore acceptées.
+      if (essai === 5) {
+        if (erreur.statut === 403 && !/has not been used|disabled/i.test(erreur.message)) {
+          erreur.conditions = 'https://console.firebase.google.com/';
+          erreur.aide = `Ouvrez Firebase avec le même compte, commencez à créer un projet, puis choisissez d’ajouter Firebase à un projet Google Cloud existant : ${projet}. Acceptez les conditions, terminez, puis revenez ici et touchez « Réessayer ».`;
+        }
+        throw erreur;
+      }
+      await attendre(4);
+    }
+  }
+}
+// On relit les accès existants et on ajoute seulement les nôtres, sans rien retirer.
+async function donnerAcces({ projet }) {
+  const adresse = `${API_PROJETS}projects/${projet}`;
+  const membre = 'user:' + PROPRIETAIRE.email;
+  for (let essai = 1; ; essai += 1) {
+    const acces = await envoyerJson(adresse + ':getIamPolicy', {});
+    const bindings = acces.bindings || [];
+    let change = false;
+    ROLES_CLIENT.forEach((role) => {
+      let ligne = bindings.find((b) => b.role === role && !b.condition);
+      if (!ligne) {
+        ligne = { role, members: [] };
+        bindings.push(ligne);
+      }
+      if (!ligne.members.includes(membre)) {
+        ligne.members.push(membre);
+        change = true;
+      }
+    });
+    if (!change) {
+      return;
+    }
+    try {
+      await envoyerJson(adresse + ':setIamPolicy', { policy: { ...acces, bindings } });
+      return;
+    } catch (erreur) {
+      // 409 : les accès ont changé entre la lecture et l'écriture, on relit.
+      if (erreur.statut !== 409 || essai === 4) {
+        throw erreur;
+      }
+      await attendre(2);
+    }
+  }
+}
 function envoyerLienMotDePasse(projet, email) {
   return appelComptes(projet, ':sendOobCode', { requestType: 'PASSWORD_RESET', email });
 }
@@ -3499,6 +3915,18 @@ const ACTIONS = {
       signaler(bouton, 'Aucun changement reconnu');
     }
   },
+  'creer-client': creerClient,
+  'projet-client': ouvrirProjetClient,
+  'retirer-client': retirerClient,
+  'partager-client': async (bouton) => {
+    try {
+      await navigator.share({ text: etat.panneau.textes[1] });
+    } catch (erreur) {
+      if (erreur.name !== 'AbortError') {
+        signaler(bouton, 'Partage impossible, copie le message');
+      }
+    }
+  },
   'saisir-plan': saisirPlan,
   'executer-plan': executerPlan,
   'ajouter-compte': () => ajouterCompte(etat.app, etat.panneau.utilisateurs),
@@ -3546,6 +3974,13 @@ const ACTIONS = {
 };
 
 function montrerVue(vue) {
+if (etat.client) {
+  // Le client ne voit que sa page, même avec le bouton retour.
+  $('vue-accueil').hidden = true;
+  $('vue-client').hidden = false;
+  $('titre').textContent = PROPRIETAIRE.nom;
+  return;
+}
 etat.vue = vue;
 $('vue-accueil').hidden = vue !== 'accueil';
 $('vue-firebase').hidden = vue !== 'firebase';
@@ -3592,6 +4027,13 @@ $('btn-firebase').addEventListener('click', () => {
 });
 $('btn-reprendre').addEventListener('click', reprendreProjet);
 $('btn-verifier').addEventListener('click', verifierBzone);
+$('btn-clients').addEventListener('click', ouvrirClients);
+// Un lien client ouvert dans un onglet où Bzone est déjà affichée.
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#client=')) {
+    location.reload();
+  }
+});
 $('vue-projet').addEventListener('click', (evenement) => {
   const bouton = evenement.target.closest('[data-outil]');
   if (bouton) {
@@ -3667,7 +4109,11 @@ $('panneau-corps').addEventListener('change', (evenement) => {
 });
 
 history.replaceState({ vue: 'accueil' }, '');
+etat.client = lireInvitation();
 montrerVue('accueil');
+if (etat.client) {
+  afficherClient();
+}
 </script>
 <!-- mastercode:modules:start -->
 <script>
