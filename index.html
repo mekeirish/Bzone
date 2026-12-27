@@ -1303,7 +1303,7 @@ function afficherProjet() {
   const rules = Object.entries(SERVICES).map(([service, infos]) => {
     return rangee('rules', infos.nom, texteBilan(bilan[service]), bilan[service] > 0, service);
   });
-  const liens = [rangee('config', 'Config Firebase')];
+  const liens = [rangee('rapport', 'Rapport pour l’IA', 'Tout le contexte pour démarrer une conversation'), rangee('config', 'Config Firebase')];
   if (depot) {
     liens.push(rangee('code', 'Copier le code', 'index.html, depuis GitHub'));
     if (depot.has_pages) {
@@ -2204,6 +2204,10 @@ function composerPrompt(app, demande, sections) {
   if (!demande) {
     return `PROMPT BZONE, application « ${app.nom} » : voici les éléments que tu as demandés. Réponds dans le même format que prévu.\n\n${joints}`;
   }
+  return `PROMPT BZONE, application « ${app.nom} »\n\n## Ma demande\n\n${demande}\n\n${joints}\n\n${formatReponse(app)}`;
+}
+// Explique à l'IA comment écrire une réponse que Bzone sait lire.
+function formatReponse(app) {
   const exemple = {
     resume: 'Ajouter un employé',
     champs: [
@@ -2215,7 +2219,7 @@ function composerPrompt(app, demande, sections) {
       { type: 'donnee', base: 'rtdb', chemin: 'users/{{uid}}', valeur: { nom: '{{nom}}', role: 'employe', creeLe: '{{maintenant}}' } }
     ]
   };
-  const format = [
+  return [
     '## Comment me répondre',
     'Je ne code pas à la main. Commence par une explication courte en français simple. Mon outil Bzone lit ensuite ta réponse et fait le travail, donc respecte ce format :',
     `- Élément manquant : n'invente rien. Écris seulement une ligne BZONE_BESOIN suivie de deux-points et des noms séparés par des virgules, puis attends. Noms possibles : ${elementsPossibles(app).map((e) => e.cle).join(', ')}.`,
@@ -2232,7 +2236,135 @@ function composerPrompt(app, demande, sections) {
     '- Respecte exactement la structure et les noms de champs existants. Ne change que ce que je demande.',
     '- Code de l\'app : n\'écris pas de code. Si un changement est nécessaire dans index.html, décris-le précisément sous le titre « À faire dans Bcode ».'
   ].join('\n');
-  return `PROMPT BZONE, application « ${app.nom} »\n\n## Ma demande\n\n${demande}\n\n${joints}\n\n${format}`;
+}
+function ouvrirRapport(app) {
+  ouvrirPanneau('Rapport pour l’IA', app.nom, async (panneau) => {
+    const { rapport, code, masques, manques } = await composerRapport(app);
+    panneau.textes = [rapport, `${rapport}\n\n${code}`];
+    const copie = await copierTexte(rapport);
+    const taille = (texte) => `${texte.length.toLocaleString('fr-FR')} caractères`;
+    return `
+      <p class="aide">${copie ? 'Rapport copié. Colle-le au début d’une nouvelle conversation, puis écris ta demande.' : 'Le rapport est prêt. Touche le bouton pour le copier.'}</p>
+      <p class="aide">Il contient les réglages et la structure du projet, sans les valeurs de tes bases ni la liste de tes utilisateurs.</p>
+      ${manques.length ? `<div class="alerte">${listeAlertes(['Lecture impossible : ' + manques.join(', ')])}</div>` : ''}
+      <button class="bouton ${copie ? '' : 'bouton-principal'}" type="button" data-action="copier-config" data-index="0">Copier le rapport</button>
+      <p class="aide">${taille(rapport)}.</p>
+      ${code ? `
+        <button class="bouton" type="button" data-action="copier-config" data-index="1">Copier le rapport avec le code</button>
+        <p class="aide">${taille(panneau.textes[1])}. À choisir si tu veux parler du fonctionnement de l’app.</p>` : ''}
+      ${masques ? `<div class="alerte">${listeAlertes([`${masques} clé(s) secrète(s) repérée(s) dans index.html et masquée(s) dans la copie. Ce fichier est visible par tous s’il est en ligne : il faudra changer ces clés et les déplacer.`])}</div>` : ''}`;
+  });
+}
+async function composerRapport(app) {
+  const { projet, depot } = app;
+  const cloture = '`'.repeat(4);
+  const manques = [];
+  // Une partie illisible est signalée, sans bloquer le reste du rapport.
+  const lire = async (nom, action, secours) => {
+    try {
+      return await action();
+    } catch (erreur) {
+      if (erreur.connexion) {
+        throw erreur;
+      }
+      manques.push(nom);
+      return secours;
+    }
+  };
+
+  const elements = ELEMENTS.filter((e) => e.source === 'projet');
+  const [contenus, comptes, journal, configs, code] = await Promise.all([
+    Promise.all(elements.map((e) => lire(e.nom, () => e.lire(app), null))),
+    lire('Utilisateurs', () => lireUtilisateurs(projet.id), null),
+    lire('Journal', () => lireBzone(`journal/${projet.id}`), null),
+    lire('Config', () => lireConfigs(projet), []),
+    depot ? lire('Code', async () => (await lireCode(depot)).texte, '') : ''
+  ]);
+
+  const publiques = configs.map((c) => c.texte).join('\n');
+  const propre = masquerSecrets(code, publiques);
+  const sections = elements.map((e, i) => {
+    let contenu = 'Absent dans ce projet.';
+    if (contenus[i] === null) {
+      contenu = 'Lecture impossible au moment du rapport.';
+    } else if (contenus[i]) {
+      contenu = `${cloture}\n${contenus[i]}\n${cloture}`;
+      const alertes = e.cle.startsWith('rules-') ? analyserRules(e.service, contenus[i]) : [];
+      if (alertes.length) {
+        contenu += `\n\nPoints à vérifier repérés par Bzone :\n${alertes.map((a) => '- ' + a).join('\n')}`;
+      }
+    }
+    return `### ${e.nom} (${e.cle})\n\n${contenu}`;
+  });
+
+  const rapport = [
+    `RAPPORT BZONE, application « ${app.nom} », ${dateLisible(new Date())}`,
+    'Lis ce rapport pour connaître le projet. Réponds seulement par un résumé en trois lignes et les points importants que tu remarques, puis attends ma demande.',
+    `## Le projet\n\n${[
+      `- Projet Firebase : ${projet.id}${projet.nom === projet.id ? '' : ` (${projet.nom})`}`,
+      depot ? `- Dépôt GitHub : ${depot.html_url}` : '- Dépôt GitHub : non relié dans Bzone',
+      depot && depot.has_pages ? `- App en ligne : ${lienPwa(depot)}` : '',
+      `- Comptes : ${resumerComptes(comptes)}`,
+      code ? `- Adresses externes présentes dans le code : ${adressesDuCode(code).join(', ') || 'aucune'}` : ''
+    ].filter(Boolean).join('\n')}`,
+    `## Firebase\n\n${sections.join('\n\n')}`,
+    `## Derniers changements faits avec Bzone\n\n${resumerJournal(journal)}`,
+    [
+      '## Ma façon de travailler',
+      '- Application dans un seul fichier index.html (HTML, CSS et JavaScript), utilisée surtout sur téléphone.',
+      '- Je modifie le code avec Bcode, mon outil qui travaille par blocs. Bzone sert seulement à Firebase.',
+      '- Ne change que ce que je demande.'
+    ].join('\n'),
+    formatReponse(app)
+  ].join('\n\n');
+
+  return {
+    rapport,
+    code: code ? `## Code de index.html\n\n${cloture}\n${propre.texte}\n${cloture}` : '',
+    masques: propre.nombre,
+    manques
+  };
+}
+// Des nombres seulement : aucun nom ni aucune adresse.
+function resumerComptes(comptes) {
+  if (!comptes) {
+    return 'lecture impossible';
+  }
+  if (!comptes.length) {
+    return 'aucun';
+  }
+  const moyens = new Set(comptes.flatMap((c) => (c.providerUserInfo || []).map((p) => p.providerId)));
+  const bloques = comptes.filter((c) => c.disabled).length;
+  return `${comptes.length}, dont ${bloques} bloqué(s). Connexion par : ${[...moyens].join(', ') || 'non précisé'}`;
+}
+function resumerJournal(journal) {
+  const lignes = Object.values(journal || {})
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 10)
+    .map((e) => `- ${dateLisible(e.date)} : ${e.titre.replace(/[^\s@]+@[^\s@]+/g, '<e-mail>')}${e.annule ? ' (annulé)' : ''}`);
+  return lignes.join('\n') || 'Aucun.';
+}
+// Sites et Workers contactés ou cités par l'app, sans le reste de l'adresse.
+function adressesDuCode(code) {
+  const hotes = (code.match(/https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/gi) || [])
+    .map((adresse) => adresse.replace(/^https?:\/\//i, '').toLowerCase())
+    .filter((hote) => hote !== 'www.w3.org');
+  return [...new Set(hotes)].slice(0, 30);
+}
+// Repère les formes de clés les plus connues. La clé Firebase de la config est publique : elle reste visible.
+function masquerSecrets(code, publiques) {
+  const formes = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,})/g;
+  // Sans la config du projet, la clé écrite dans un objet « apiKey » est considérée comme publique.
+  const connues = publiques + (code.match(/apiKey\s*:\s*["'][^"']+["']/g) || []).join('\n');
+  let nombre = 0;
+  const texte = code.replace(formes, (cle) => {
+    if (connues.includes(cle)) {
+      return cle;
+    }
+    nombre += 1;
+    return '<clé masquée>';
+  });
+  return { texte, nombre };
 }
 // Lit le presse-papiers tout de suite. Si le téléphone refuse, un champ permet de coller à la main.
 async function ouvrirReponse(app) {
@@ -3888,6 +4020,7 @@ function saisirPlan(bouton) {
 const OUTILS = {
   demander: ouvrirDemande,
   coller: ouvrirReponse,
+  rapport: ouvrirRapport,
   code: copierCode,
   rules: (app, bouton) => ouvrirRules(app.projet.id, bouton.dataset.service),
   config: (app) => ouvrirConfig(app.projet),
