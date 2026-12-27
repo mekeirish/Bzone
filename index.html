@@ -235,7 +235,20 @@ main {
 }
 
 .projet-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
   padding: 2px 16px 16px;
+}
+.projet-actions .bouton {
+  padding: 0 4px;
+  font-size: 0.9rem;
+}
+.projet-alerte {
+  display: block;
+  margin-top: 2px;
+  color: var(--erreur);
+  font-size: 0.82rem;
 }
 
 .bouton {
@@ -428,6 +441,108 @@ main {
   background: var(--succes);
   color: #0c2414;
 }
+.ligne-boutons {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ligne-boutons .bouton {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 6px;
+  font-size: 0.88rem;
+  line-height: 1.2;
+}
+.editeur {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 16px;
+  border: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  tab-size: 2;
+  resize: none;
+}
+.alerte {
+  flex: none;
+  max-height: 30%;
+  margin: 0 16px 12px;
+  padding: 10px 14px;
+  overflow: auto;
+  border-radius: 12px;
+  background: #40302f;
+  color: var(--erreur);
+  font-size: 0.88rem;
+}
+.alerte p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.modale-courte {
+  height: auto;
+  min-height: 50%;
+  max-height: 100%;
+}
+.panneau-corps {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.panneau-corps > .alerte {
+  max-height: none;
+  margin: 0 0 12px;
+}
+
+.panneau-corps > .bouton {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.panneau-corps > .choix-base {
+  width: 100%;
+  margin: 0 0 12px;
+}
+
+.panneau-corps h3 {
+  margin: 8px 0;
+  font-size: 1rem;
+}
+
+.panneau-corps pre {
+  margin: 0 0 12px;
+  padding: 14px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--fond);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+.ligne {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--texte);
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.aide {
+  margin: 0 0 12px;
+  color: var(--texte-2);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
 
 @media (min-width: 720px) {
   .voile {
@@ -515,30 +630,61 @@ main {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <div class="onglets" role="tablist">
-      <button class="onglet" type="button" role="tab" data-service="rtdb">Realtime Database</button>
-      <button class="onglet" type="button" role="tab" data-service="firestore">Firestore</button>
-    </div>
+<div class="onglets" role="tablist">
+  <button class="onglet" type="button" role="tab" data-service="rtdb">Realtime</button>
+  <button class="onglet" type="button" role="tab" data-service="firestore">Firestore</button>
+  <button class="onglet" type="button" role="tab" data-service="storage">Storage</button>
+</div>
     <select id="choix-base" class="choix-base" aria-label="Choisir la base" hidden></select>
+<div id="alerte-rules" class="alerte" hidden></div>
     <div id="zone-code" class="zone-code" aria-live="polite"></div>
+<textarea id="editeur" class="editeur" aria-label="Modifier les rules" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" hidden></textarea>
     <div class="modale-pied">
+<div id="pied-lecture" class="ligne-boutons">
+  <button id="btn-modifier" class="bouton" type="button" disabled>Modifier</button>
+  <button id="btn-copier-ia" class="bouton" type="button" disabled>Copier pour l’IA</button>
+  <button id="btn-historique" class="bouton" type="button" disabled>Historique</button>
+</div>
       <button id="btn-copier" class="bouton bouton-principal" type="button" disabled>Copier les rules</button>
+<div id="pied-edition" hidden>
+  <div class="ligne-boutons">
+    <button id="btn-annuler" class="bouton" type="button">Annuler</button>
+    <button id="btn-modeles" class="bouton" type="button">Modèles</button>
+  </div>
+  <button id="btn-publier" class="bouton bouton-principal" type="button">Publier</button>
+</div>
     </div>
+  </div>
+</div>
+<div id="panneau" class="voile" hidden>
+  <div class="modale modale-courte" role="dialog" aria-modal="true" aria-labelledby="panneau-titre">
+    <div class="modale-tete">
+      <div>
+        <h2 id="panneau-titre"></h2>
+        <p id="panneau-projet"></p>
+      </div>
+      <button id="btn-fermer-panneau" class="bouton-icone" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div id="panneau-corps" class="panneau-corps" aria-live="polite"></div>
   </div>
 </div>
 
 <script>
 const CLIENT_ID = '647312461164-msabgjuo2bafqug9aip65voo3opcklm4.apps.googleusercontent.com';
 
-// firebase.readonly : projets, bases et rules Firestore (lecture seule)
-// firebase.database + userinfo.email : exigés par Google pour lire les rules Realtime Database
+// firebase : projets, config, lecture et publication des rules Firestore et Storage
+// firebase.database + userinfo.email : rules et données Realtime Database
 const PERMISSIONS = [
-  'https://www.googleapis.com/auth/firebase.readonly',
+  'https://www.googleapis.com/auth/firebase',
   'https://www.googleapis.com/auth/firebase.database',
   'https://www.googleapis.com/auth/userinfo.email'
 ];
 
 const CLE_EMAIL = 'bzone_email';
+const CLE_SAUVEGARDES = 'bzone_sauvegardes';
+const API_RULES = 'https://firebaserules.googleapis.com/v1/';
 
 const $ = (id) => document.getElementById(id);
 
@@ -547,7 +693,10 @@ const etat = {
   expiration: 0,
   projets: [],
   projetOuvert: null,
-  modale: null
+  modale: null,
+  panneau: null,
+  alertes: {},
+  brouillons: {}
 };
 
 function echapper(texte) {
@@ -689,15 +838,36 @@ async function requete(url, options) {
   }
 }
 
-async function appelGoogle(url) {
+async function appelGoogle(url, options = {}) {
   if (!jetonValide()) {
     throw erreurConnexion('Ta session Google a expiré.');
   }
-  const reponse = await requete(url, { headers: { Authorization: 'Bearer ' + etat.jeton } });
+  const reponse = await requete(url, {
+    ...options,
+    headers: { ...options.headers, Authorization: 'Bearer ' + etat.jeton }
+  });
   if (!reponse.ok) {
     throw await lireErreur(reponse);
   }
   return reponse.json();
+}
+// Lecture ou écriture directe dans une Realtime Database.
+async function appelRtdb(url, options = {}) {
+  if (!jetonValide()) {
+    throw erreurConnexion('Ta session Google a expiré.');
+  }
+  let reponse;
+  try {
+    reponse = await requete(url, { ...options, headers: { Authorization: 'Bearer ' + etat.jeton } });
+  } catch (erreur) {
+    // Second format prévu par Firebase, si le navigateur refuse l'en-tête.
+    const separateur = url.includes('?') ? '&' : '?';
+    reponse = await requete(`${url}${separateur}access_token=${encodeURIComponent(etat.jeton)}`, options);
+  }
+  if (!reponse.ok) {
+    throw await lireErreur(reponse);
+  }
+  return reponse.text();
 }
 
 // Récupère toutes les pages d'une liste Google.
@@ -725,12 +895,18 @@ async function lireProjets() {
 async function basesRtdb(projetId) {
   const url = `https://firebasedatabase.googleapis.com/v1beta/projects/${projetId}/locations/-/instances?pageSize=100`;
   const instances = await appelListe(url, 'instances');
-  return instances
-    .filter((i) => i.databaseUrl && i.state !== 'DELETED')
-    .map((i) => ({
+return instances
+  .filter((i) => i.databaseUrl && i.state !== 'DELETED')
+  .map((i) => {
+    const adresse = i.databaseUrl.replace(/\/$/, '');
+    return {
       nom: i.name.split('/').pop(),
-      lire: () => lireRulesRtdb(i.databaseUrl)
-    }));
+      cle: adresse,
+      adresse,
+      lire: () => lireRulesRtdb(adresse),
+      publier: (texte) => appelRtdb(adresse + '/.settings/rules.json', { method: 'PUT', body: texte })
+    };
+  });
 }
 
 async function lireRulesRtdb(adresse) {
@@ -751,23 +927,44 @@ async function lireRulesRtdb(adresse) {
   return reponse.text();
 }
 
-async function basesFirestore(projetId) {
+async function basesFirestore(projetId, prefixe = 'cloud.firestore') {
   const url = `https://firebaserules.googleapis.com/v1/projects/${projetId}/releases?pageSize=100`;
   const publications = await appelListe(url, 'releases');
   return publications
-    .map((r) => ({ service: r.name.split('/releases/')[1] || '', ruleset: r.rulesetName }))
-    .filter((r) => r.service === 'cloud.firestore' || r.service.startsWith('cloud.firestore/'))
+    .map((r) => ({ service: r.name.split('/releases/')[1] || '', release: r.name }))
+    .filter((r) => r.service === prefixe || r.service.startsWith(prefixe + '/'))
     .map((r) => ({
       nom: r.service.split('/')[1] || '(default)',
-      lire: () => lireRulesFirestore(r.ruleset)
+      cle: r.release,
+      lire: async () => {
+        const release = await appelGoogle(API_RULES + r.release);
+        return lireRulesFirestore(release.rulesetName);
+      },
+      publier: (texte) => publierRuleset(projetId, r.release, texte)
     }))
     .sort((a, b) => a.nom.localeCompare(b.nom));
+}
+function basesStorage(projetId) {
+  return basesFirestore(projetId, 'firebase.storage');
 }
 
 async function lireRulesFirestore(ruleset) {
   const donnees = await appelGoogle(`https://firebaserules.googleapis.com/v1/${ruleset}`);
   const fichiers = (donnees.source && donnees.source.files) || [];
   return fichiers.map((f) => f.content).join('\n\n');
+}
+// Google vérifie d'abord les rules : si elles sont fausses, rien n'est mis en ligne.
+async function publierRuleset(projetId, release, texte) {
+  const envoyer = (method, chemin, corps) => appelGoogle(API_RULES + chemin, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps)
+  });
+  const fichier = release.includes('/firebase.storage') ? 'storage.rules' : 'firestore.rules';
+  const ruleset = await envoyer('POST', `projects/${projetId}/rulesets`, {
+    source: { files: [{ name: fichier, content: texte }] }
+  });
+  await envoyer('PATCH', release, { release: { name: release, rulesetName: ruleset.name } });
 }
 
 async function ouvrirFirebase() {
@@ -785,18 +982,20 @@ async function chargerProjets() {
   $('btn-actualiser').disabled = true;
   afficherChargement(zone, jetonValide() ? 'Chargement de tes projets…' : 'Connexion à Google…');
 
-  try {
-    await seConnecter();
-    afficherChargement(zone, 'Chargement de tes projets…');
-    etat.projets = await lireProjets();
-    etat.projetOuvert = null;
-    $('recherche').value = '';
-    afficherProjets();
-  } catch (erreur) {
-    afficherErreur(zone, erreur, chargerProjets);
-  } finally {
-    $('btn-actualiser').disabled = false;
-  }
+try {
+  await seConnecter();
+  afficherChargement(zone, 'Chargement de tes projets…');
+  etat.projets = await lireProjets();
+  etat.projetOuvert = null;
+  etat.alertes = {};
+  $('recherche').value = '';
+  afficherProjets();
+  etat.projets.forEach(verifierProjet);
+} catch (erreur) {
+  afficherErreur(zone, erreur, chargerProjets);
+} finally {
+  $('btn-actualiser').disabled = false;
+}
 }
 
 function afficherProjets() {
@@ -815,28 +1014,39 @@ function afficherProjets() {
 
   $('liste-projets').innerHTML = visibles.map((p) => {
     const ouvert = p.id === etat.projetOuvert;
-    return `
-      <li class="projet">
-        <button class="projet-tete" type="button" data-projet="${echapper(p.id)}" aria-expanded="${ouvert}">
-          <span class="projet-textes">
-            <span class="projet-nom">${echapper(p.nom)}</span>
-            <span class="projet-id">${echapper(p.id)}</span>
-          </span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
-        </button>
-        <div class="projet-actions" ${ouvert ? '' : 'hidden'}>
-          <button class="bouton bouton-principal" type="button" data-rules="${echapper(p.id)}">Rules</button>
-        </div>
-      </li>`;
+return `
+  <li class="projet">
+    <button class="projet-tete" type="button" data-projet="${echapper(p.id)}" aria-expanded="${ouvert}">
+      <span class="projet-textes">
+        <span class="projet-nom">${echapper(p.nom)}</span>
+        <span class="projet-id">${echapper(p.id)}</span>
+        <span class="projet-alerte" data-alerte="${echapper(p.id)}" ${etat.alertes[p.id] ? '' : 'hidden'}>${echapper(etat.alertes[p.id] || '')}</span>
+      </span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <div class="projet-actions" ${ouvert ? '' : 'hidden'}>
+      <button class="bouton bouton-principal" type="button" data-rules="${echapper(p.id)}">Rules</button>
+      <button class="bouton" type="button" data-outil="config" data-id="${echapper(p.id)}">Config</button>
+      <button class="bouton" type="button" data-outil="donnees" data-id="${echapper(p.id)}">Données</button>
+      <button class="bouton" type="button" data-outil="console" data-id="${echapper(p.id)}">Console</button>
+    </div>
+  </li>`;
   }).join('');
 }
 
 function clicListe(evenement) {
   const boutonRules = evenement.target.closest('[data-rules]');
-  if (boutonRules) {
-    ouvrirRules(boutonRules.dataset.rules);
-    return;
-  }
+if (boutonRules) {
+  ouvrirRules(boutonRules.dataset.rules);
+  return;
+}
+
+const boutonOutil = evenement.target.closest('[data-outil]');
+if (boutonOutil) {
+  const projet = etat.projets.find((p) => p.id === boutonOutil.dataset.id);
+  OUTILS[boutonOutil.dataset.outil](projet);
+  return;
+}
 
   const tete = evenement.target.closest('[data-projet]');
   if (!tete) {
@@ -854,7 +1064,8 @@ function clicListe(evenement) {
 
 const SERVICES = {
   rtdb: { nom: 'Realtime Database', chercher: basesRtdb },
-  firestore: { nom: 'Firestore', chercher: basesFirestore }
+  firestore: { nom: 'Firestore', chercher: (id) => basesFirestore(id), ruleset: 'cloud.firestore' },
+  storage: { nom: 'Storage', chercher: basesStorage, ruleset: 'firebase.storage' }
 };
 
 function ouvrirRules(projetId) {
@@ -875,11 +1086,19 @@ function fermerRules() {
 }
 
 function definirTexte(texte) {
-  etat.modale.texte = texte;
-  const bouton = $('btn-copier');
-  bouton.disabled = !texte;
-  bouton.textContent = 'Copier les rules';
-  bouton.classList.remove('copie-ok');
+etat.modale.texte = texte;
+const bouton = $('btn-copier');
+bouton.disabled = !texte;
+bouton.textContent = 'Copier les rules';
+bouton.classList.remove('copie-ok');
+
+const base = baseActuelle();
+document.querySelectorAll('#pied-lecture .bouton').forEach((b) => {
+  b.disabled = !texte;
+});
+$('btn-modifier').textContent = base && etat.brouillons[base.cle] ? 'Reprendre' : 'Modifier';
+basculerEdition(false);
+afficherAlertes(texte);
 }
 
 async function choisirService(service) {
@@ -964,18 +1183,7 @@ async function copierRules() {
   }
 
   let reussi = true;
-  try {
-    await navigator.clipboard.writeText(texte);
-  } catch (e) {
-    const champ = document.createElement('textarea');
-    champ.value = texte;
-    champ.style.position = 'fixed';
-    champ.style.opacity = '0';
-    document.body.appendChild(champ);
-    champ.select();
-    reussi = document.execCommand('copy');
-    champ.remove();
-  }
+reussi = await copierTexte(texte);
 
   const bouton = $('btn-copier');
   bouton.textContent = reussi ? 'Rules copiées' : 'Copie impossible, sélectionne le texte';
@@ -986,6 +1194,582 @@ async function copierRules() {
     bouton.classList.remove('copie-ok');
   }, 1800);
 }
+async function copierTexte(texte) {
+  try {
+    await navigator.clipboard.writeText(texte);
+    return true;
+  } catch (e) {
+    const champ = document.createElement('textarea');
+    champ.value = texte;
+    champ.style.position = 'fixed';
+    champ.style.opacity = '0';
+    document.body.appendChild(champ);
+    champ.select();
+    const reussi = document.execCommand('copy');
+    champ.remove();
+    return reussi;
+  }
+}
+// Affiche un court message sur un bouton, puis remet son texte.
+function signaler(bouton, message) {
+  bouton.dataset.libelle = bouton.dataset.libelle || bouton.textContent;
+  bouton.textContent = message;
+  clearTimeout(bouton.minuterie);
+  bouton.minuterie = setTimeout(() => {
+    bouton.textContent = bouton.dataset.libelle;
+  }, 1800);
+}
+function sansCommentaires(texte) {
+  const motif = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+  return texte.replace(motif, (tout, chaine) => chaine || '');
+}
+// Repère les accès trop ouverts les plus courants. Aucune alerte ne veut pas dire « sûr ».
+function analyserRules(service, texte) {
+  const propre = sansCommentaires(texte);
+  return service === 'rtdb' ? analyserRtdb(propre) : analyserRuleset(propre);
+}
+function analyserRtdb(texte) {
+  const alertes = [];
+  const verifier = (noeud, chemin) => {
+    [['.read', 'Lecture'], ['.write', 'Écriture']].forEach(([cle, action]) => {
+      const regle = String(noeud[cle] === undefined ? '' : noeud[cle]).replace(/\s/g, '');
+      if (regle === 'true') {
+        alertes.push(`${action} publique sur ${chemin || '/'}`);
+      } else if (!chemin && /^auth(\.uid)?!==?null$/.test(regle)) {
+        alertes.push(`${action} de toute la base par n’importe quel utilisateur connecté`);
+      } else if (!chemin && /^now<\d+$/.test(regle)) {
+        alertes.push(`${action} publique jusqu’à une date (mode test)`);
+      }
+    });
+    Object.keys(noeud).forEach((cle) => {
+      if (!cle.startsWith('.') && noeud[cle] && typeof noeud[cle] === 'object') {
+        verifier(noeud[cle], `${chemin}/${cle}`);
+      }
+    });
+  };
+
+  try {
+    verifier(JSON.parse(texte).rules || {}, '');
+  } catch (e) {
+    alertes.push('Analyse impossible : le format de ces rules n’est pas lisible');
+  }
+  return alertes;
+}
+function analyserRuleset(texte) {
+  const alertes = [];
+  const motif = /allow\s+([\w\s,]+?)\s*(?::\s*if\s+([^;]+?)\s*)?;/g;
+  for (const trouve of texte.matchAll(motif)) {
+    const actions = trouve[1].replace(/\s+/g, ' ');
+    const condition = (trouve[2] || 'true').replace(/\s/g, '');
+    const chemins = [...texte.slice(0, trouve.index).matchAll(/match\s+(\/\S+)/g)];
+    const chemin = chemins.length ? chemins[chemins.length - 1][1] : '/';
+
+    if (condition === 'true') {
+      alertes.push(`Accès public (${actions}) sur ${chemin}`);
+    } else if (/^request\.time<timestamp\.date\([\d,]+\)$/.test(condition)) {
+      alertes.push(`Accès public jusqu’à une date, mode test (${actions}) sur ${chemin}`);
+    } else if (chemin.includes('=**}') && /^request\.auth(\.uid)?!=null$/.test(condition)) {
+      alertes.push(`Accès (${actions}) par n’importe quel utilisateur connecté sur ${chemin}`);
+    }
+  }
+  return alertes;
+}
+async function verifierProjet(projet) {
+  let nombre = 0;
+  let complet = true;
+  for (const [service, infos] of Object.entries(SERVICES)) {
+    try {
+      const bases = await infos.chercher(projet.id);
+      for (const base of bases) {
+        nombre += analyserRules(service, await base.lire()).length;
+      }
+    } catch (e) {
+      complet = false;
+    }
+  }
+
+  let message = '';
+  if (nombre) {
+    message = nombre > 1 ? `${nombre} accès à vérifier` : '1 accès à vérifier';
+  } else if (!complet) {
+    message = 'Vérification des rules incomplète';
+  }
+  etat.alertes[projet.id] = message;
+
+  document.querySelectorAll('[data-alerte]').forEach((zone) => {
+    if (zone.dataset.alerte === projet.id) {
+      zone.textContent = message;
+      zone.hidden = !message;
+    }
+  });
+}
+function listeAlertes(alertes) {
+  return alertes.map((a) => `<p>${echapper(a)}</p>`).join('');
+}
+function afficherAlertes(texte) {
+  const alertes = texte ? analyserRules(etat.modale.service, texte) : [];
+  $('alerte-rules').innerHTML = listeAlertes(alertes);
+  $('alerte-rules').hidden = !alertes.length;
+}
+function baseActuelle() {
+  const { caches, service } = etat.modale;
+  return caches[service] && caches[service].bases[caches[service].index];
+}
+function basculerEdition(actif) {
+  $('zone-code').hidden = actif;
+  $('pied-lecture').hidden = actif;
+  $('btn-copier').hidden = actif;
+  $('editeur').hidden = !actif;
+  $('pied-edition').hidden = !actif;
+}
+// Sans texte fourni : reprend le brouillon s'il existe, sinon la version en ligne.
+function ouvrirEditeur(texte) {
+  const base = baseActuelle();
+  $('editeur').value = texte === undefined ? etat.brouillons[base.cle] || base.texte : texte;
+  memoriserBrouillon();
+  afficherAlertes('');
+  basculerEdition(true);
+  $('editeur').scrollTop = 0;
+}
+function memoriserBrouillon() {
+  const base = baseActuelle();
+  const texte = $('editeur').value;
+  if (texte === base.texte) {
+    delete etat.brouillons[base.cle];
+  } else {
+    etat.brouillons[base.cle] = texte;
+  }
+}
+function annulerEdition() {
+  const base = baseActuelle();
+  delete etat.brouillons[base.cle];
+  definirTexte(base.texte);
+}
+async function copierPourIA() {
+  const { projet, service, texte } = etat.modale;
+  const alertes = analyserRules(service, texte);
+  const message = [
+    `Voici les rules ${SERVICES[service].nom} de mon projet Firebase « ${projet.nom} » (${projet.id}, base : ${baseActuelle().nom}).`,
+    'Vérifie leur sécurité, explique-moi brièvement les problèmes, puis donne-moi la version corrigée complète, prête à publier, sans casser mon application.',
+    'Si tu as besoin de connaître la structure de mes données ou le code de l’application, demande-le-moi avant.',
+    alertes.length ? 'Points déjà repérés :\n- ' + alertes.join('\n- ') : '',
+    '```\n' + texte + '\n```'
+  ].filter(Boolean).join('\n\n');
+  signaler($('btn-copier-ia'), await copierTexte(message) ? 'Copié' : 'Échec');
+}
+// charger() renvoie le contenu HTML du panneau.
+function ouvrirPanneau(titre, sousTitre, charger, connexion = true) {
+  etat.panneau = { charger, connexion };
+  $('panneau-titre').textContent = titre;
+  $('panneau-projet').textContent = sousTitre;
+  $('panneau').hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ vue: 'firebase', panneau: true }, '');
+  $('btn-fermer-panneau').focus();
+  remplirPanneau();
+}
+async function remplirPanneau() {
+  const panneau = etat.panneau;
+  const zone = $('panneau-corps');
+  afficherChargement(zone, 'Chargement…');
+  try {
+    if (panneau.connexion) {
+      await seConnecter();
+    }
+    const contenu = await panneau.charger(panneau);
+    if (etat.panneau === panneau) {
+      zone.innerHTML = contenu;
+      zone.scrollTop = 0;
+    }
+  } catch (erreur) {
+    if (etat.panneau === panneau) {
+      afficherErreur(zone, erreur, remplirPanneau);
+    }
+  }
+}
+function fermerPanneau() {
+  etat.panneau = null;
+  $('panneau').hidden = true;
+  document.body.style.overflow = etat.modale ? 'hidden' : '';
+}
+function preparerPublication() {
+  const { projet, service } = etat.modale;
+  const base = baseActuelle();
+  const texte = $('editeur').value;
+  if (!texte.trim() || texte === base.texte) {
+    signaler($('btn-publier'), texte.trim() ? 'Aucun changement' : 'Les rules sont vides');
+    return;
+  }
+
+  ouvrirPanneau('Publier ces rules ?', `${projet.nom}, ${SERVICES[service].nom}, ${base.nom}`, async (panneau) => {
+    const enLigne = await base.lire();
+    panneau.publication = { projet, base, texte, enLigne };
+    const alertes = analyserRules(service, texte);
+    if (enLigne !== base.texte) {
+      alertes.unshift('Les rules en ligne ont changé depuis que tu les as ouvertes. Publier remplacera cette version plus récente.');
+    }
+    return `
+      ${alertes.length ? `<div class="alerte">${listeAlertes(alertes)}</div>` : ''}
+      <p class="aide">La nouvelle version s’applique tout de suite à ton application. L’ancienne reste disponible dans Historique.</p>
+      <button class="bouton bouton-principal" type="button" data-action="publier">Publier maintenant</button>
+      <button class="bouton" type="button" data-action="fermer">Revenir à la modification</button>`;
+  });
+}
+async function publierRules() {
+  const panneau = etat.panneau;
+  const { projet, base, texte, enLigne } = panneau.publication;
+  const zone = $('panneau-corps');
+  panneau.occupe = true;
+  afficherChargement(zone, 'Publication…');
+  try {
+    await seConnecter();
+    if (base.adresse) {
+      sauvegarderVersion(base.cle, enLigne);
+    }
+    await base.publier(texte);
+    base.texte = texte;
+    delete etat.brouillons[base.cle];
+    afficherCode(texte);
+    verifierProjet(projet);
+    zone.innerHTML = `
+      <p class="aide">Rules publiées. Firebase peut mettre environ une minute à les appliquer partout.</p>
+      <button class="bouton bouton-principal" type="button" data-action="fermer">Terminé</button>`;
+  } catch (erreur) {
+    afficherErreur(zone, erreur, publierRules);
+  } finally {
+    panneau.occupe = false;
+  }
+}
+function lireSauvegardes() {
+  try {
+    return JSON.parse(lireMemo(CLE_SAUVEGARDES)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+// Google ne donne pas accès à l'historique Realtime Database : on garde les 10 dernières versions ici.
+function sauvegarderVersion(cle, texte) {
+  const sauvegardes = lireSauvegardes();
+  const versions = sauvegardes[cle] || [];
+  if (!versions.length || versions[0].texte !== texte) {
+    versions.unshift({ date: new Date().toISOString(), texte });
+  }
+  sauvegardes[cle] = versions.slice(0, 10);
+
+  const contenu = JSON.stringify(sauvegardes);
+  ecrireMemo(CLE_SAUVEGARDES, contenu);
+  if (lireMemo(CLE_SAUVEGARDES) !== contenu) {
+    throw new Error('Sauvegarde de l’ancienne version impossible sur ce téléphone. Rien n’a été publié.');
+  }
+}
+function ouvrirHistorique() {
+  const { projet, service } = etat.modale;
+  const base = baseActuelle();
+  ouvrirPanneau('Historique', `${projet.nom}, ${SERVICES[service].nom}`, async (panneau) => {
+    if (service === 'rtdb') {
+      panneau.versions = lireSauvegardes()[base.cle] || [];
+    } else {
+      const rulesets = await appelListe(`${API_RULES}projects/${projet.id}/rulesets?pageSize=100`, 'rulesets');
+      panneau.versions = rulesets
+        .filter((r) => r.metadata && (r.metadata.services || []).includes(SERVICES[service].ruleset))
+        .sort((a, b) => b.createTime.localeCompare(a.createTime))
+        .slice(0, 20)
+        .map((r) => ({ date: r.createTime, ruleset: r.name }));
+    }
+
+    if (!panneau.versions.length) {
+      return '<p class="aide">Aucune ancienne version. Elles apparaîtront ici après ta première publication depuis Bzone.</p>';
+    }
+    return '<p class="aide">Touche une version pour l’ouvrir dans l’éditeur. Rien n’est publié sans ta confirmation.</p>'
+      + panneau.versions.map((v, i) => {
+        const date = new Date(v.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+        return `<button class="ligne" type="button" data-action="restaurer" data-index="${i}">${echapper(date)}</button>`;
+      }).join('');
+  }, service !== 'rtdb');
+}
+async function restaurerVersion(bouton) {
+  const panneau = etat.panneau;
+  const version = panneau.versions[Number(bouton.dataset.index)];
+  afficherChargement($('panneau-corps'), 'Lecture de cette version…');
+  try {
+    const texte = version.ruleset ? await lireRulesFirestore(version.ruleset) : version.texte;
+    if (etat.panneau === panneau) {
+      ouvrirEditeur(texte);
+      history.back();
+    }
+  } catch (erreur) {
+    if (etat.panneau === panneau) {
+      afficherErreur($('panneau-corps'), erreur, remplirPanneau);
+    }
+  }
+}
+const MODELES = {
+  rtdb: [
+    {
+      nom: 'Tout fermé',
+      texte: `{
+  "rules": {
+    ".read": false,
+    ".write": false
+  }
+}`
+    },
+    {
+      nom: 'Utilisateurs connectés seulement',
+      texte: `{
+  "rules": {
+    ".read": "auth != null",
+    ".write": "auth != null"
+  }
+}`
+    },
+    {
+      nom: 'Chacun ses données',
+      texte: `{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}`
+    },
+    {
+      nom: 'Lecture connectée, écriture admin',
+      texte: `{
+  "rules": {
+    ".read": "auth != null",
+    ".write": "auth != null && root.child('admins').child(auth.uid).exists()"
+  }
+}`
+    }
+  ],
+  firestore: [
+    {
+      nom: 'Tout fermé',
+      texte: `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}`
+    },
+    {
+      nom: 'Utilisateurs connectés seulement',
+      texte: `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}`
+    },
+    {
+      nom: 'Chacun ses données',
+      texte: `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}`
+    },
+    {
+      nom: 'Lecture connectée, écriture admin',
+      texte: `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+  }
+}`
+    }
+  ],
+  storage: [
+    {
+      nom: 'Tout fermé',
+      texte: `rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}`
+    },
+    {
+      nom: 'Utilisateurs connectés seulement',
+      texte: `rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}`
+    },
+    {
+      nom: 'Chacun ses fichiers',
+      texte: `rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}`
+    }
+  ]
+};
+function ouvrirModeles() {
+  const { service } = etat.modale;
+  ouvrirPanneau('Modèles', SERVICES[service].nom, () => {
+    return '<p class="aide">Le modèle remplace le texte de l’éditeur. Adapte-le à tes données avant de publier.</p>'
+      + MODELES[service].map((m, i) => {
+        return `<button class="ligne" type="button" data-action="modele" data-index="${i}">${echapper(m.nom)}</button>`;
+      }).join('');
+  }, false);
+}
+function ouvrirConfig(projet) {
+  ouvrirPanneau('Config', projet.nom, async (panneau) => {
+    const champs = ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
+    const api = 'https://firebase.googleapis.com/v1beta1/';
+    const apps = await appelListe(`${api}projects/${projet.id}/webApps?pageSize=100`, 'apps');
+    const configs = await Promise.all(apps.map((app) => appelGoogle(`${api}${app.name}/config`)));
+    panneau.textes = configs.map((config) => {
+      const lignes = champs.filter((c) => config[c]).map((c) => `  ${c}: ${JSON.stringify(config[c])}`);
+      return `const firebaseConfig = {\n${lignes.join(',\n')}\n};`;
+    });
+
+    if (!apps.length) {
+      return `
+        <p class="aide">Ce projet n’a pas encore d’application web. Crée-la dans les paramètres Firebase, puis reviens ici.</p>
+        <a class="ligne" href="${lienConsole(projet, 'settings/general')}" target="_blank" rel="noopener">Ouvrir les paramètres</a>`;
+    }
+    return apps.map((app, i) => `
+      <h3>${echapper(app.displayName || 'Application web')}</h3>
+      <pre>${echapper(panneau.textes[i])}</pre>
+      <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="${i}">Copier la config</button>`).join('');
+  });
+}
+function lienConsole(projet, page) {
+  return `https://console.firebase.google.com/project/${encodeURIComponent(projet.id)}/${page}`;
+}
+function ouvrirConsole(projet) {
+  const pages = [
+    ['Vue d’ensemble', 'overview'],
+    ['Realtime Database', 'database'],
+    ['Firestore', 'firestore'],
+    ['Storage', 'storage'],
+    ['Utilisateurs', 'authentication/users'],
+    ['Paramètres du projet', 'settings/general']
+  ];
+  ouvrirPanneau('Console Firebase', projet.nom, () => pages.map(([nom, page]) => {
+    return `<a class="ligne" href="${lienConsole(projet, page)}" target="_blank" rel="noopener">${nom}</a>`;
+  }).join(''), false);
+}
+function ouvrirDonnees(projet) {
+  ouvrirPanneau('Données', projet.nom, async (panneau) => {
+    if (!panneau.bases) {
+      panneau.projet = projet;
+      panneau.index = 0;
+      panneau.chemin = [];
+      panneau.bases = await basesRtdb(projet.id);
+    }
+    if (!panneau.bases.length) {
+      return '<p class="aide">Ce projet n’a pas de Realtime Database.</p>';
+    }
+
+    const limite = 300;
+    const valeur = JSON.parse(await appelRtdb(adresseDonnees(panneau) + '?shallow=true'));
+    const cles = valeur && typeof valeur === 'object' ? Object.keys(valeur) : [];
+    const options = panneau.bases.map((b, i) => {
+      return `<option value="${i}" ${i === panneau.index ? 'selected' : ''}>${echapper(b.nom)}</option>`;
+    }).join('');
+
+    let contenu = '';
+    if (valeur === null) {
+      contenu = '<p class="aide">Rien à cet endroit.</p>';
+    } else if (!cles.length) {
+      contenu = `<pre>${echapper(JSON.stringify(valeur, null, 2))}</pre>`;
+    } else {
+      contenu = cles.slice(0, limite).map((cle) => {
+        return `<button class="ligne" type="button" data-action="descendre" data-cle="${echapper(cle)}">${echapper(cle)}</button>`;
+      }).join('');
+    }
+
+    return `
+      ${panneau.bases.length > 1 ? `<select id="choix-donnees" class="choix-base" aria-label="Choisir la base">${options}</select>` : ''}
+      <p class="aide">/${echapper(panneau.chemin.join('/'))}</p>
+      ${panneau.chemin.length ? '<button class="bouton" type="button" data-action="remonter">Remonter</button>' : ''}
+      ${valeur === null ? '' : '<button class="bouton bouton-principal" type="button" data-action="exporter">Exporter en JSON</button>'}
+      ${contenu}
+      ${cles.length > limite ? `<p class="aide">${limite} éléments affichés sur ${cles.length}. L’export contient tout.</p>` : ''}`;
+  });
+}
+function adresseDonnees({ bases, index, chemin }) {
+  return `${bases[index].adresse}/${chemin.map(encodeURIComponent).join('/')}.json`;
+}
+async function exporterDonnees(bouton) {
+  const panneau = etat.panneau;
+  bouton.disabled = true;
+  try {
+    const donnees = JSON.parse(await appelRtdb(adresseDonnees(panneau)));
+    const date = new Date().toISOString().slice(0, 10);
+    const nom = [panneau.bases[panneau.index].nom, ...panneau.chemin, date].join('-').replace(/[^\w.-]+/g, '_');
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(new Blob([JSON.stringify(donnees, null, 2)], { type: 'application/json' }));
+    lien.download = nom + '.json';
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+    setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
+    signaler(bouton, 'Fichier exporté');
+  } catch (erreur) {
+    if (etat.panneau === panneau) {
+      afficherErreur($('panneau-corps'), erreur, remplirPanneau);
+    }
+  } finally {
+    bouton.disabled = false;
+  }
+}
+const OUTILS = {
+  config: ouvrirConfig,
+  donnees: ouvrirDonnees,
+  console: ouvrirConsole
+};
+// Boutons affichés dans le panneau (attribut data-action).
+const ACTIONS = {
+  fermer: () => history.back(),
+  publier: publierRules,
+  restaurer: restaurerVersion,
+  exporter: exporterDonnees,
+  modele: (bouton) => {
+    ouvrirEditeur(MODELES[etat.modale.service][Number(bouton.dataset.index)].texte);
+    history.back();
+  },
+  'copier-config': async (bouton) => {
+    const texte = etat.panneau.textes[Number(bouton.dataset.index)];
+    signaler(bouton, await copierTexte(texte) ? 'Config copiée' : 'Échec');
+  },
+  descendre: (bouton) => {
+    etat.panneau.chemin.push(bouton.dataset.cle);
+    remplirPanneau();
+  },
+  remonter: () => {
+    etat.panneau.chemin.pop();
+    remplirPanneau();
+  }
+};
 
 function montrerVue(vue) {
   const firebase = vue === 'firebase';
@@ -998,9 +1782,18 @@ function montrerVue(vue) {
 
 // Le bouton retour du téléphone ferme la modale, puis revient à l'accueil.
 window.addEventListener('popstate', (evenement) => {
-  if (etat.modale) {
-    fermerRules();
+if (etat.panneau) {
+  if (etat.panneau.occupe) {
+    // Publication en cours : on garde le panneau ouvert jusqu'au résultat.
+    history.pushState({ vue: 'firebase', panneau: true }, '');
+  } else {
+    fermerPanneau();
   }
+  return;
+}
+if (etat.modale) {
+  fermerRules();
+}
   const vue = evenement.state && evenement.state.vue === 'firebase' ? 'firebase' : 'accueil';
   montrerVue(vue);
   if (vue === 'firebase') {
@@ -1033,7 +1826,7 @@ $('voile').addEventListener('click', (evenement) => {
 });
 
 document.addEventListener('keydown', (evenement) => {
-  if (evenement.key === 'Escape' && etat.modale) {
+  if (evenement.key === 'Escape' && (etat.panneau || etat.modale)) {
     history.back();
   }
 });
@@ -1046,6 +1839,35 @@ $('choix-base').addEventListener('change', (evenement) => {
   const { service, caches } = etat.modale;
   caches[service].index = Number(evenement.target.value);
   choisirService(service);
+});
+$('btn-modifier').addEventListener('click', () => ouvrirEditeur());
+$('btn-copier-ia').addEventListener('click', copierPourIA);
+$('btn-historique').addEventListener('click', ouvrirHistorique);
+$('btn-annuler').addEventListener('click', annulerEdition);
+$('btn-modeles').addEventListener('click', ouvrirModeles);
+$('btn-publier').addEventListener('click', preparerPublication);
+$('editeur').addEventListener('input', memoriserBrouillon);
+$('btn-fermer-panneau').addEventListener('click', () => history.back());
+
+$('panneau').addEventListener('click', (evenement) => {
+  if (evenement.target === $('panneau')) {
+    history.back();
+  }
+});
+
+$('panneau-corps').addEventListener('click', (evenement) => {
+  const bouton = evenement.target.closest('[data-action]');
+  if (bouton) {
+    ACTIONS[bouton.dataset.action](bouton);
+  }
+});
+
+$('panneau-corps').addEventListener('change', (evenement) => {
+  if (evenement.target.id === 'choix-donnees') {
+    etat.panneau.index = Number(evenement.target.value);
+    etat.panneau.chemin = [];
+    remplirPanneau();
+  }
 });
 
 history.replaceState({ vue: 'accueil' }, '');
