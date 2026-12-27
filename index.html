@@ -555,6 +555,20 @@ main {
   font: inherit;
   resize: vertical;
 }
+.champ {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.champ span {
+  display: block;
+  margin: 0 2px 6px;
+  font-size: 0.92rem;
+}
+
+.champ .recherche {
+  margin-bottom: 0;
+}
 .puces {
   display: flex;
   flex-wrap: wrap;
@@ -786,11 +800,13 @@ main {
 <script>
 const CLIENT_ID = '647312461164-msabgjuo2bafqug9aip65voo3opcklm4.apps.googleusercontent.com';
 
-// firebase : projets, config, lecture et publication des rules Firestore et Storage
+// firebase : projets, config, comptes, rules Firestore et Storage
 // firebase.database + userinfo.email : rules et données Realtime Database
+// datastore : données Firestore
 const PERMISSIONS = [
   'https://www.googleapis.com/auth/firebase',
   'https://www.googleapis.com/auth/firebase.database',
+  'https://www.googleapis.com/auth/datastore',
   'https://www.googleapis.com/auth/userinfo.email'
 ];
 
@@ -1951,7 +1967,8 @@ const ELEMENTS = [
   { cle: 'rules-rtdb', nom: 'Rules Realtime', source: 'projet', service: 'rtdb', lire: (app) => lireRulesPourIA(app, 'rtdb') },
   { cle: 'rules-firestore', nom: 'Rules Firestore', source: 'projet', service: 'firestore', lire: (app) => lireRulesPourIA(app, 'firestore') },
   { cle: 'rules-storage', nom: 'Rules Storage', source: 'projet', service: 'storage', lire: (app) => lireRulesPourIA(app, 'storage') },
-  { cle: 'structure', nom: 'Structure de la base', source: 'projet', service: 'rtdb', lire: lireStructure },
+  { cle: 'structure', nom: 'Structure Realtime', source: 'projet', service: 'rtdb', lire: lireStructure },
+  { cle: 'structure-firestore', nom: 'Structure Firestore', source: 'projet', service: 'firestore', lire: lireStructureFirestore },
   { cle: 'config', nom: 'Config Firebase', source: 'projet', lire: async (app) => (await lireConfigs(app.projet)).map((c) => c.texte).join('\n\n') }
 ];
 function elementsPossibles(app) {
@@ -1962,7 +1979,7 @@ function elementsPossibles(app) {
 function elementsUtiles(app, demande) {
   const texte = demande.toLowerCase();
   const visuel = /couleur|design|style|police|taille|logo|animation|affichage|marge|titre|icône|thème/.test(texte);
-  const donnees = /rule|règle|sécuri|permission|refus|accès|autoris|admin|employé|utilisateur|connexion|connecter|compte|modifi|enregistr|sauvegard|supprim|ajout|base|donnée|firebase|firestore|synchro/.test(texte);
+  const donnees = /rule|règle|sécuri|permission|refus|accès|autoris|admin|employé|utilisateur|client|membre|rôle|bloqu|connexion|connecter|compte|modifi|enregistr|sauvegard|supprim|ajout|crée|base|donnée|firebase|firestore|synchro/.test(texte);
   const fichiers = /photo|image|fichier|storage|upload|télévers/.test(texte);
   const config = /config|api ?key|clé|nouveau client|changer (de |le |la )?(client|firebase|projet)/.test(texte);
 
@@ -1970,7 +1987,7 @@ function elementsUtiles(app, demande) {
     if (e.cle === 'code') return true;
     if (e.cle === 'config') return config;
     if (e.cle === 'rules-storage') return fichiers;
-    if (e.cle === 'structure') return donnees;
+    if (e.cle.startsWith('structure')) return donnees;
     return donnees || !visuel;
   }).map((e) => e.cle);
 }
@@ -2005,6 +2022,28 @@ async function lireStructure(app) {
     return Object.fromEntries(enfants.map((enfant, i) => [estId(cles[i]) ? '<id>' : cles[i], enfant]));
   };
   return JSON.stringify(await decrire([], 5), null, 2);
+}
+// Noms des collections, champs et types, d'après un document de chaque collection. Aucune valeur n'est transmise.
+async function lireStructureFirestore(app) {
+  const racine = `${API_FIRESTORE}projects/${app.projet.id}/databases/(default)/documents`;
+  let collectionIds = [];
+  try {
+    collectionIds = (await envoyerJson(racine + ':listCollectionIds', { pageSize: 30 })).collectionIds || [];
+  } catch (erreur) {
+    if (erreur.connexion) {
+      throw erreur;
+    }
+    return 'Lecture impossible : ' + erreur.message;
+  }
+  const structure = {};
+  await Promise.all(collectionIds.map(async (nom) => {
+    const { documents = [] } = await appelGoogle(`${racine}/${encodeURIComponent(nom)}?pageSize=1`);
+    const champs = documents.length ? documents[0].fields || {} : {};
+    structure[nom] = {
+      '<id>': Object.fromEntries(Object.entries(champs).map(([cle, valeur]) => [cle, Object.keys(valeur)[0].replace('Value', '')]))
+    };
+  }));
+  return collectionIds.length ? JSON.stringify(structure, null, 2) : '';
 }
 function ouvrirDemande(app) {
   ouvrirPanneau('Demander à l’IA', app.nom, (panneau) => {
@@ -2072,13 +2111,33 @@ function composerPrompt(app, demande, sections) {
   if (!demande) {
     return `PROMPT BZONE, application « ${app.nom} » : voici les éléments que tu as demandés. Réponds dans le même format que prévu.\n\n${joints}`;
   }
+  const exemple = {
+    resume: 'Ajouter un employé',
+    champs: [
+      { cle: 'email', nom: 'E-mail de l’employé', type: 'email' },
+      { cle: 'nom', nom: 'Nom affiché', type: 'texte' }
+    ],
+    actions: [
+      { type: 'utilisateur', email: '{{email}}', nom: '{{nom}}' },
+      { type: 'donnee', base: 'rtdb', chemin: 'users/{{uid}}', valeur: { nom: '{{nom}}', role: 'employe', creeLe: '{{maintenant}}' } }
+    ]
+  };
   const format = [
     '## Comment me répondre',
-    'Je ne code pas à la main. Commence par une explication courte en français simple, puis donne les changements. Mon outil lit ta réponse automatiquement, donc respecte ce format :',
-    `- S'il te manque un élément, n'invente rien. Écris seulement une ligne BZONE_BESOIN suivie de deux-points et des noms séparés par des virgules, puis attends. Noms possibles : ${elementsPossibles(app).map((e) => e.cle).join(', ')}.`,
-    '- Ne change que ce que je demande.',
-    '- Pour des rules, donne le fichier complet dans un bloc de code, un bloc par service.',
-    '- Pour le code, n\'écris pas de code. Si un changement est nécessaire dans index.html, décris-le précisément sous le titre « À faire dans Bcode » : je le ferai avec mon autre outil.'
+    'Je ne code pas à la main. Commence par une explication courte en français simple. Mon outil Bzone lit ensuite ta réponse et fait le travail, donc respecte ce format :',
+    `- Élément manquant : n'invente rien. Écris seulement une ligne BZONE_BESOIN suivie de deux-points et des noms séparés par des virgules, puis attends. Noms possibles : ${elementsPossibles(app).map((e) => e.cle).join(', ')}.`,
+    '- Rules : donne le fichier complet dans un bloc de code, un bloc par service.',
+    '- Comptes et données : donne un seul bloc json, sur ce modèle :',
+    JSON.stringify(exemple, null, 2),
+    '- Types d\'actions, exécutées dans l\'ordre :',
+    '  - utilisateur : crée un compte (email, nom, motDePasse facultatif, attributs facultatif pour les custom claims). Sans motDePasse, la personne reçoit un e-mail pour choisir le sien : c\'est le choix à préférer.',
+    '  - compte : modifie un compte existant (email, puis bloque true ou false, et/ou attributs).',
+    '  - donnee : écrit une fiche (base rtdb ou firestore, chemin, valeur). Les champs non cités sont conservés.',
+    '  - retirer : enlève une simple valeur Realtime Database, comme admins/{{uid}} (chemin).',
+    '- Tout ce que je dois fournir (e-mail, nom, mot de passe, clé secrète) va dans champs, avec le type texte, email, secret, nombre ou oui_non. Ne me demande jamais ces valeurs dans la conversation et ne les invente pas.',
+    '- Valeurs automatiques : {{uid}} (compte de l\'action précédente), {{maintenant}} (millisecondes), {{date}} (texte ISO).',
+    '- Respecte exactement la structure et les noms de champs existants. Ne change que ce que je demande.',
+    '- Code de l\'app : n\'écris pas de code. Si un changement est nécessaire dans index.html, décris-le précisément sous le titre « À faire dans Bcode ».'
   ].join('\n');
   return `PROMPT BZONE, application « ${app.nom} »\n\n## Ma demande\n\n${demande}\n\n${joints}\n\n${format}`;
 }
@@ -2107,8 +2166,9 @@ async function ouvrirReponse(app) {
       <button class="bouton bouton-principal" type="button" data-action="lire-reponse">Continuer</button>`;
   }, false);
 }
+// Reconnaît tout seul ce que contient la réponse : éléments demandés, rules, actions ou code.
 function analyserReponse(texte) {
-  const reponse = { besoins: [], rules: {}, code: false };
+  const reponse = { besoins: [], rules: {}, plan: null, erreurs: [], code: false };
   if (texte.startsWith('PROMPT BZONE')) {
     return reponse;
   }
@@ -2120,44 +2180,446 @@ function analyserReponse(texte) {
 
   const blocs = [...reste.matchAll(/^(`{3,})[^\n]*\n([\s\S]*?)\n\1/gm)].map((t) => t[2]);
   (blocs.length ? blocs : [reste]).forEach((bloc) => {
+    const objet = bloc.slice(bloc.indexOf('{'), bloc.lastIndexOf('}') + 1);
     if (/<\/html>/i.test(bloc) || /#(BLOC|FIN):/.test(bloc)) {
       reponse.code = true;
+    } else if (/"actions"\s*:/.test(bloc)) {
+      try {
+        const plan = JSON.parse(objet);
+        reponse.erreurs.push(...verifierPlan(plan));
+        reponse.plan = plan;
+      } catch (e) {
+        reponse.erreurs.push('Le bloc json n’est pas valide : ' + e.message);
+      }
     } else if (/service\s+(cloud\.firestore|firebase\.storage)/.test(bloc)) {
       const service = /service\s+cloud\.firestore/.test(bloc) ? 'firestore' : 'storage';
       const debut = bloc.search(/rules_version|service\s+(cloud|firebase)\./);
       reponse.rules[service] = bloc.slice(debut, bloc.lastIndexOf('}') + 1);
     } else if (/^\s*"rules"\s*:|\{\s*"rules"\s*:/m.test(bloc)) {
-      reponse.rules.rtdb = bloc.slice(bloc.indexOf('{'), bloc.lastIndexOf('}') + 1);
+      reponse.rules.rtdb = objet;
     }
   });
-  reponse.reconnue = Boolean(reponse.besoins.length || reponse.code || Object.keys(reponse.rules).length);
+  reponse.reconnue = Boolean(
+    reponse.besoins.length || reponse.code || reponse.plan || reponse.erreurs.length || Object.keys(reponse.rules).length
+  );
   return reponse;
 }
 function traiterReponse(app, reponse) {
-  const services = Object.keys(reponse.rules);
-  if (reponse.besoins.length && !services.length) {
+  if (reponse.erreurs.length) {
+    ouvrirPanneau('Réponse à corriger', app.nom, (panneau) => {
+      panneau.textes = [
+        'PROMPT BZONE : ta réponse n’a pas pu être utilisée, et rien n’a été modifié. Corrige ces points et redonne la réponse complète dans le même format.\n\n- '
+        + reponse.erreurs.join('\n- ')
+      ];
+      return `
+        <div class="alerte">${listeAlertes(reponse.erreurs)}</div>
+        <p class="aide">Rien n’a été modifié. Copie ce message pour que l’IA corrige.</p>
+        <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier pour l’IA</button>`;
+    }, false);
+    return;
+  }
+
+  const etapes = Object.entries(reponse.rules).map(([service, texte]) => {
+    return ['Rules ' + SERVICES[service].nom, () => confirmerRules(app.projet, service, texte)];
+  });
+  if (reponse.plan) {
+    etapes.push([reponse.plan.resume || 'Comptes et données', () => preparerPlan(app, reponse.plan)]);
+  }
+  if (!etapes.length && reponse.besoins.length) {
     preparerPrompt(app, reponse.besoins);
     return;
   }
-  if (services.length === 1 && app.projet && !reponse.code) {
-    confirmerRules(app.projet, services[0], reponse.rules[services[0]]);
+  if (etapes.length === 1 && !reponse.code) {
+    etapes[0][1]();
     return;
   }
 
   ouvrirPanneau('Réponse reçue', app.nom, (panneau) => {
     panneau.app = app;
-    panneau.choix = services.map((service) => () => confirmerRules(app.projet, service, reponse.rules[service]));
-    etat.suite = services.length > 1 ? () => traiterReponse(app, reponse) : null;
+    panneau.choix = etapes.map((e) => e[1]);
+    etat.suite = etapes.length > 1 ? () => traiterReponse(app, reponse) : null;
     const code = reponse.code
       ? '<p class="aide">Cette réponse contient aussi du code. Colle-la dans Bcode : Bzone ne modifie pas le code.</p>'
       : '';
-    if (!services.length) {
+    if (!etapes.length) {
       return code;
     }
-    return '<p class="aide">Touche des rules pour les vérifier et les publier.</p>' + services.map((service, i) => {
-      return `<button class="ligne" type="button" data-action="choisir" data-index="${i}">Rules ${SERVICES[service].nom}</button>`;
+    return '<p class="aide">Touche chaque élément, dans l’ordre, pour le vérifier et l’appliquer.</p>' + etapes.map(([nom], i) => {
+      return `<button class="ligne" type="button" data-action="choisir" data-index="${i}">${echapper(nom)}</button>`;
     }).join('') + code;
   }, false);
+}
+// Contrôle le bloc json de l'IA avant toute action. Renvoie la liste des erreurs.
+function verifierPlan(plan) {
+  if (!Array.isArray(plan.actions) || !plan.actions.length) {
+    return ['La liste actions est vide.'];
+  }
+  const erreurs = [];
+  const champs = Array.isArray(plan.champs) ? plan.champs : [];
+  const connus = new Set(['date', 'maintenant', ...champs.map((c) => c.cle)]);
+  if (champs.some((c) => !/^[\w-]+$/.test(c.cle || ''))) {
+    erreurs.push('Chaque champ doit avoir une cle simple, sans espace ni accent.');
+  }
+
+  plan.actions.forEach((action, i) => {
+    const ou = `Action ${i + 1}`;
+    const deCompte = ['utilisateur', 'compte'].includes(action.type);
+    if (!deCompte && !['donnee', 'retirer'].includes(action.type)) {
+      erreurs.push(`${ou} : type « ${action.type} » inconnu.`);
+      return;
+    }
+    if (deCompte && !action.email) {
+      erreurs.push(`${ou} : email manquant.`);
+    }
+    if (!deCompte && !(typeof action.chemin === 'string' && action.chemin.replace(/\//g, ''))) {
+      erreurs.push(`${ou} : chemin manquant.`);
+    }
+    if (action.type === 'donnee') {
+      if (!['rtdb', 'firestore'].includes(action.base)) {
+        erreurs.push(`${ou} : base doit être rtdb ou firestore.`);
+      }
+      const texte = JSON.stringify(action.valeur);
+      if (texte === undefined || texte === '{}' || /(^|[:,[])null(?=[,}\]]|$)/.test(texte.replace(/"(?:\\.|[^"\\])*"/g, '""'))) {
+        erreurs.push(`${ou} : valeur absente, vide ou contenant null. Bzone n’efface pas de données.`);
+      }
+    }
+    for (const [, cle] of JSON.stringify(action).matchAll(/\{\{\s*([\w-]+)\s*\}\}/g)) {
+      if (!connus.has(cle)) {
+        erreurs.push(`${ou} : {{${cle}}} n’est pas déclaré dans champs.`);
+      }
+    }
+    if (deCompte) {
+      connus.add('uid');
+    }
+  });
+  return erreurs;
+}
+// Demande d'abord les valeurs à saisir. Elles restent sur le téléphone et ne sont jamais envoyées à l'IA.
+function preparerPlan(app, plan) {
+  const champs = plan.champs || [];
+  if (!champs.length) {
+    confirmerPlan(app, plan, {});
+    return;
+  }
+  ouvrirPanneau(plan.resume || 'À compléter', app.nom, (panneau) => {
+    panneau.app = app;
+    panneau.plan = plan;
+    return '<p class="aide">Complète ces informations. Elles restent dans Bzone : l’IA ne les voit pas.</p>'
+      + champs.map((c, i) => champSaisie(c, i)).join('')
+      + '<button class="bouton bouton-principal" type="button" data-action="saisir-plan">Continuer</button>';
+  }, false);
+}
+function champSaisie(champ, index) {
+  const types = { email: 'email', secret: 'password', nombre: 'number' };
+  const valeur = champ.valeur === undefined ? '' : String(champ.valeur);
+  const saisie = champ.type === 'oui_non'
+    ? `<select class="recherche" data-champ="${index}">
+        <option value="oui" ${valeur === 'true' ? 'selected' : ''}>Oui</option>
+        <option value="non" ${valeur === 'true' ? '' : 'selected'}>Non</option>
+      </select>`
+    : `<input class="recherche" type="${types[champ.type] || 'text'}" step="any" data-champ="${index}" value="${echapper(valeur)}" autocomplete="off" autocapitalize="off">`;
+  return `<label class="champ"><span>${echapper(champ.nom || champ.cle)}${champ.facultatif ? ' (facultatif)' : ''}</span>${saisie}</label>`;
+}
+// Renvoie les valeurs saisies, ou null s'il en manque une.
+function lireSaisies(champs, bouton) {
+  const contexte = {};
+  for (const element of document.querySelectorAll('[data-champ]')) {
+    const champ = champs[Number(element.dataset.champ)];
+    const valeur = champ.type === 'secret' ? element.value : element.value.trim();
+    if ((!valeur && !champ.facultatif) || !element.checkValidity()) {
+      element.focus();
+      signaler(bouton, 'Vérifie : ' + (champ.nom || champ.cle));
+      return null;
+    }
+    if (champ.type === 'nombre') {
+      contexte[champ.cle] = Number(valeur);
+    } else {
+      contexte[champ.cle] = champ.type === 'oui_non' ? valeur === 'oui' : valeur;
+    }
+  }
+  return contexte;
+}
+// Remplace les {{valeurs}} dans un texte, une liste ou un objet.
+function remplir(valeur, contexte) {
+  if (typeof valeur === 'string') {
+    const lire = (cle) => {
+      if (contexte[cle] === undefined) {
+        throw new Error(`Valeur manquante : ${cle}`);
+      }
+      return contexte[cle];
+    };
+    const seule = valeur.match(/^\{\{\s*([\w-]+)\s*\}\}$/);
+    return seule ? lire(seule[1]) : valeur.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (tout, cle) => String(lire(cle)));
+  }
+  if (Array.isArray(valeur)) {
+    return valeur.map((v) => remplir(v, contexte));
+  }
+  if (valeur && typeof valeur === 'object') {
+    return Object.fromEntries(Object.entries(valeur).map(([cle, v]) => [cle, remplir(v, contexte)]));
+  }
+  return valeur;
+}
+function segmentsChemin(action, contexte) {
+  const segments = action.chemin.split('/').filter(Boolean).map((s) => String(remplir(s, contexte)));
+  const interdits = action.base === 'firestore' ? /\// : /[/.#$[\]]/;
+  if (segments.some((s) => !s.trim() || interdits.test(s))) {
+    throw new Error(`Chemin impossible : ${segments.join('/')}`);
+  }
+  if (action.base === 'firestore' && segments.length % 2) {
+    throw new Error(`Chemin Firestore incomplet : ${segments.join('/')}`);
+  }
+  if (action.type === 'retirer' && segments.length < 2) {
+    throw new Error('Bzone refuse de retirer un dossier entier.');
+  }
+  return segments;
+}
+// { a: { b: 1 } } devient [['a', 'b'], 1] : seuls les champs cités sont modifiés.
+function aplatir(valeur, chemin = []) {
+  if (!valeur || typeof valeur !== 'object' || Array.isArray(valeur)) {
+    return [[chemin, valeur]];
+  }
+  return Object.entries(valeur).flatMap(([cle, v]) => aplatir(v, [...chemin, cle]));
+}
+const API_FIRESTORE = 'https://firestore.googleapis.com/v1/';
+function envoyerJson(url, corps, method = 'POST') {
+  return appelGoogle(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+}
+function versFirestore(valeur) {
+  if (typeof valeur === 'string') return { stringValue: valeur };
+  if (typeof valeur === 'boolean') return { booleanValue: valeur };
+  if (typeof valeur === 'number') return Number.isInteger(valeur) ? { integerValue: String(valeur) } : { doubleValue: valeur };
+  if (Array.isArray(valeur)) return { arrayValue: { values: valeur.map(versFirestore) } };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(valeur).map(([cle, v]) => [cle, versFirestore(v)])) } };
+}
+function depuisFirestore(valeur) {
+  const [type, contenu] = Object.entries(valeur)[0];
+  if (type === 'integerValue') return Number(contenu);
+  if (type === 'arrayValue') return (contenu.values || []).map(depuisFirestore);
+  if (type === 'mapValue') {
+    return Object.fromEntries(Object.entries(contenu.fields || {}).map(([cle, v]) => [cle, depuisFirestore(v)]));
+  }
+  return contenu;
+}
+async function adresseFiche(projet, action, segments) {
+  const chemin = segments.map(encodeURIComponent).join('/');
+  if (action.base === 'firestore') {
+    return `${API_FIRESTORE}projects/${projet.id}/databases/(default)/documents/${chemin}`;
+  }
+  const [base] = await basesRtdb(projet.id);
+  if (!base) {
+    throw new Error('La Realtime Database n’est pas activée dans ce projet.');
+  }
+  return `${base.adresse}/${chemin}.json`;
+}
+async function lireFiche(projet, action, segments) {
+  const adresse = await adresseFiche(projet, action, segments);
+  if (action.base !== 'firestore') {
+    return JSON.parse(await appelRtdb(adresse));
+  }
+  try {
+    const document = await appelGoogle(adresse);
+    return depuisFirestore({ mapValue: { fields: document.fields } });
+  } catch (erreur) {
+    if (erreur.statut === 404 && /document/i.test(erreur.message) && !/does not exist/i.test(erreur.message)) {
+      return null;
+    }
+    throw erreur;
+  }
+}
+async function ecrireFiche(projet, action, segments, valeur) {
+  const adresse = await adresseFiche(projet, action, segments);
+  if (action.base === 'firestore') {
+    const masque = aplatir(valeur).map(([chemin]) => {
+      const champ = chemin.map((c) => (/^[a-zA-Z_]\w*$/.test(c) ? c : '`' + c + '`')).join('.');
+      return 'updateMask.fieldPaths=' + encodeURIComponent(champ);
+    });
+    await envoyerJson(`${adresse}?${masque.join('&')}`, { fields: versFirestore(valeur).mapValue.fields }, 'PATCH');
+    return;
+  }
+  if (valeur && typeof valeur === 'object' && !Array.isArray(valeur)) {
+    const champs = Object.fromEntries(aplatir(valeur).map(([chemin, v]) => [chemin.join('/'), v]));
+    await appelRtdb(adresse, { method: 'PATCH', body: JSON.stringify(champs) });
+  } else {
+    await appelRtdb(adresse, { method: 'PUT', body: JSON.stringify(valeur) });
+  }
+}
+async function appelComptes(projet, action, corps) {
+  const messages = {
+    EMAIL_EXISTS: 'Un compte existe déjà avec cet e-mail.',
+    INVALID_EMAIL: 'Cet e-mail n’est pas valide.',
+    WEAK_PASSWORD: 'Le mot de passe doit avoir au moins 6 caractères.',
+    OPERATION_NOT_ALLOWED: 'La connexion par e-mail n’est pas activée dans ce projet. Active-la dans Console Firebase, Utilisateurs.',
+    PASSWORD_LOGIN_DISABLED: 'La connexion par e-mail n’est pas activée dans ce projet. Active-la dans Console Firebase, Utilisateurs.',
+    CONFIGURATION_NOT_FOUND: 'Firebase Authentication n’est pas activé dans ce projet. Active-le dans Console Firebase, Utilisateurs.'
+  };
+  try {
+    return await envoyerJson(`https://identitytoolkit.googleapis.com/v1/projects/${projet.id}/accounts${action}`, corps);
+  } catch (erreur) {
+    const code = Object.keys(messages).find((c) => erreur.message.includes(c));
+    throw code ? new Error(messages[code]) : erreur;
+  }
+}
+async function trouverCompte(projet, email) {
+  const { users = [] } = await appelComptes(projet, ':lookup', { email: [email] });
+  return users[0] || null;
+}
+async function modifierCompte(projet, compte, { bloque, attributs }) {
+  const corps = { localId: compte.localId };
+  if (typeof bloque === 'boolean') {
+    corps.disableUser = bloque;
+  }
+  if (attributs) {
+    corps.customAttributes = JSON.stringify({ ...JSON.parse(compte.customAttributes || '{}'), ...attributs });
+  }
+  await appelComptes(projet, ':update', corps);
+}
+// Montre exactement ce qui va être fait, avec les valeurs déjà en place, avant de toucher à quoi que ce soit.
+function confirmerPlan(app, plan, saisies) {
+  ouvrirPanneau('Vérifie avant de valider', app.nom, async (panneau) => {
+    panneau.app = app;
+    const contexte = { ...saisies, maintenant: Date.now(), date: new Date().toISOString() };
+    const secrets = (plan.champs || []).filter((c) => c.type === 'secret').map((c) => c.cle);
+    const visible = { ...contexte };
+    secrets.forEach((cle) => {
+      visible[cle] = '••••••';
+    });
+
+    const apercus = [];
+    for (const action of plan.actions) {
+      apercus.push(await decrireAction(app.projet, action, contexte, visible));
+    }
+    panneau.execution = { projet: app.projet, actions: plan.actions, contexte: { ...contexte, uid: undefined }, etape: 0 };
+    return `
+      ${apercus.join('')}
+      <button class="bouton bouton-principal" type="button" data-action="executer-plan">Valider</button>
+      <button class="bouton" type="button" data-action="fermer">Annuler</button>`;
+  });
+}
+async function decrireAction(projet, action, contexte, visible) {
+  if (action.type === 'utilisateur' || action.type === 'compte') {
+    const email = remplir(action.email, contexte);
+    const compte = await trouverCompte(projet, email);
+    if (action.type === 'compte' && !compte) {
+      throw new Error(`Aucun compte avec l’e-mail ${email}.`);
+    }
+    contexte.uid = compte ? compte.localId : 'UID-du-nouveau-compte';
+    contexte.inconnu = !compte;
+    visible.uid = contexte.uid;
+
+    const details = [];
+    if (action.type === 'utilisateur') {
+      if (compte) {
+        details.push('Ce compte existe déjà : il sera réutilisé, sans changer son nom ni son mot de passe.');
+      } else {
+        details.push(action.motDePasse ? 'Avec le mot de passe saisi.' : 'La personne recevra un e-mail pour choisir son mot de passe.');
+      }
+    }
+    if (typeof action.bloque === 'boolean') {
+      details.push(action.bloque ? 'Le compte sera bloqué.' : 'Le compte sera débloqué.');
+    }
+    if (action.attributs) {
+      details.push('Attributs du compte : ' + JSON.stringify(remplir(action.attributs, visible)));
+    }
+    return `<h3>${action.type === 'utilisateur' ? 'Créer le compte' : 'Modifier le compte'} ${echapper(email)}</h3>
+      ${details.map((d) => `<p class="aide">${echapper(d)}</p>`).join('')}`;
+  }
+
+  const segments = segmentsChemin(action, contexte);
+  const nouvelle = contexte.inconnu && action.chemin.includes('uid');
+  const actuelle = nouvelle ? null : await lireFiche(projet, action, segments);
+  const lieu = `${action.base === 'firestore' ? 'Firestore' : 'Realtime Database'} : ${segments.join('/')}`;
+  if (action.type === 'retirer') {
+    if (actuelle === null || typeof actuelle === 'object') {
+      throw new Error(actuelle ? `${segments.join('/')} contient une fiche complète. Bzone ne l’efface pas.` : `${segments.join('/')} n’existe pas.`);
+    }
+    return `<h3>Retirer</h3><p class="aide">${echapper(lieu)} (valeur actuelle : ${echapper(JSON.stringify(actuelle))})</p>`;
+  }
+
+  const valeur = remplir(action.valeur, visible);
+  const remplacements = aplatir(valeur).map(([chemin, v]) => {
+    const avant = chemin.reduce((o, cle) => (o && typeof o === 'object' ? o[cle] : undefined), actuelle);
+    const change = avant !== undefined && avant !== null && JSON.stringify(avant) !== JSON.stringify(v);
+    return change ? `${chemin.join('/') || 'valeur'} : ${JSON.stringify(avant)} devient ${JSON.stringify(v)}` : '';
+  }).filter(Boolean);
+  const secret = JSON.stringify(valeur).includes('••••••');
+  return `
+    <h3>${actuelle === null ? 'Créer la fiche' : 'Compléter la fiche'}</h3>
+    <p class="aide">${echapper(lieu)}</p>
+    ${secret ? '<div class="alerte"><p>Une valeur secrète sera écrite en clair dans la base. Vérifie que les rules empêchent les autres utilisateurs de la lire.</p></div>' : ''}
+    ${remplacements.length ? `<div class="alerte"><p>Valeurs remplacées :</p>${listeAlertes(remplacements)}</div>` : ''}
+    <pre>${echapper(JSON.stringify(valeur, null, 2))}</pre>`;
+}
+// En cas d'erreur, « Réessayer » reprend à l'étape qui a échoué, sans refaire les précédentes.
+async function executerPlan() {
+  const panneau = etat.panneau;
+  const execution = panneau.execution;
+  const { projet, actions, contexte } = execution;
+  const zone = $('panneau-corps');
+  panneau.occupe = true;
+  try {
+    await seConnecter();
+    while (execution.etape < actions.length) {
+      afficherChargement(zone, `Étape ${execution.etape + 1} sur ${actions.length}…`);
+      await executerAction(projet, actions[execution.etape], contexte);
+      execution.etape += 1;
+    }
+    $('panneau-titre').textContent = 'C’est fait';
+    zone.innerHTML = `
+      <p class="aide">${actions.length > 1 ? `Les ${actions.length} étapes sont terminées.` : 'L’étape est terminée.'}</p>
+      ${contexte.uid ? `<p class="aide">UID : ${echapper(contexte.uid)}</p>` : ''}
+      <button class="bouton bouton-principal" type="button" data-action="terminer">Terminé</button>`;
+    compterContenu(projet);
+  } catch (erreur) {
+    afficherErreur(zone, erreur, executerPlan);
+    zone.insertAdjacentHTML('afterbegin', `<p class="aide">Étapes déjà faites : ${execution.etape} sur ${actions.length}.</p>`);
+  } finally {
+    panneau.occupe = false;
+  }
+}
+async function executerAction(projet, action, contexte) {
+  if (action.type === 'utilisateur') {
+    const { email, nom, motDePasse, attributs } = remplir(action, contexte);
+    let compte = await trouverCompte(projet, email);
+    if (!compte) {
+      const corps = { email };
+      if (nom) corps.displayName = nom;
+      if (motDePasse) corps.password = motDePasse;
+      compte = await appelComptes(projet, '', corps);
+      contexte.nouveau = email;
+    }
+    contexte.uid = compte.localId;
+    if (attributs) {
+      await modifierCompte(projet, compte, { attributs });
+    }
+    if (contexte.nouveau === email && !motDePasse) {
+      await envoyerLienMotDePasse(projet, email);
+    }
+    return;
+  }
+  if (action.type === 'compte') {
+    const { email, bloque, attributs } = remplir(action, contexte);
+    const compte = await trouverCompte(projet, email);
+    if (!compte) {
+      throw new Error(`Aucun compte avec l’e-mail ${email}.`);
+    }
+    contexte.uid = compte.localId;
+    await modifierCompte(projet, compte, { bloque, attributs });
+    return;
+  }
+
+  const segments = segmentsChemin(action, contexte);
+  if (action.type === 'donnee') {
+    await ecrireFiche(projet, action, segments, remplir(action.valeur, contexte));
+    return;
+  }
+  const actuelle = await lireFiche(projet, action, segments);
+  if (actuelle && typeof actuelle === 'object') {
+    throw new Error(`${segments.join('/')} contient une fiche complète. Bzone ne l’efface pas.`);
+  }
+  await appelRtdb(await adresseFiche(projet, action, segments), { method: 'DELETE' });
+}
+function envoyerLienMotDePasse(projet, email) {
+  return appelComptes(projet, ':sendOobCode', { requestType: 'PASSWORD_RESET', email });
 }
 function lienPwa(depot) {
   return `https://${depot.owner.login}.github.io/${encodeURIComponent(depot.name)}/`;
@@ -2478,13 +2940,16 @@ async function lireUtilisateurs(projetId) {
 }
 function ouvrirUtilisateurs(projet) {
   ouvrirPanneau('Utilisateurs', projet.nom, async (panneau) => {
+    panneau.projet = projet;
     panneau.utilisateurs = await lireUtilisateurs(projet.id);
     const total = panneau.utilisateurs.length;
+    const ajouter = '<button class="bouton bouton-principal" type="button" data-action="ajouter-compte">Ajouter un utilisateur</button>';
     if (!total) {
-      return '<p class="aide">Aucun utilisateur inscrit avec Firebase Authentication dans ce projet.</p>';
+      return ajouter + '<p class="aide">Aucun utilisateur inscrit avec Firebase Authentication dans ce projet.</p>';
     }
     return `
-      <p class="aide">${total > 1 ? `${total} comptes` : '1 compte'}. Touche un compte pour copier son UID.</p>
+      ${ajouter}
+      <p class="aide">${total > 1 ? `${total} comptes` : '1 compte'}. Touche un compte pour le gérer.</p>
       <input id="recherche-utilisateurs" class="recherche" type="search" placeholder="Rechercher un compte" aria-label="Rechercher un compte" autocomplete="off">
       <div id="liste-utilisateurs">${listeUtilisateurs(panneau.utilisateurs, '')}</div>`;
   });
@@ -2499,23 +2964,149 @@ function listeUtilisateurs(utilisateurs, recherche) {
     return '<p class="aide">Aucun compte ne correspond.</p>';
   }
 
-  const lignes = visibles.slice(0, limite).map((u) => {
-    const nom = u.email || u.phoneNumber || u.displayName || 'Compte anonyme';
-    const dates = [
-      u.createdAt ? 'Inscrit le ' + dateLisible(Number(u.createdAt)) : '',
-      u.lastLoginAt ? 'Dernière connexion le ' + dateLisible(Number(u.lastLoginAt)) : ''
-    ].filter(Boolean);
-    return `
-      <button class="ligne" type="button" data-action="copier-uid" data-uid="${echapper(u.localId)}">
-        ${echapper(nom)}${u.disabled ? ' (désactivé)' : ''}
-        ${dates.map((d) => `<span class="ligne-detail">${echapper(d)}</span>`).join('')}
-        <span class="ligne-detail" data-libelle-uid>${echapper(u.localId)}</span>
-      </button>`;
-  }).join('');
+  const lignes = visibles.slice(0, limite).map((u) => `
+    <button class="ligne" type="button" data-action="gerer-compte" data-uid="${echapper(u.localId)}">
+      ${echapper(nomCompte(u))}${u.disabled ? ' (bloqué)' : ''}
+      ${u.lastLoginAt ? `<span class="ligne-detail">Dernière connexion le ${echapper(dateLisible(Number(u.lastLoginAt)))}</span>` : ''}
+    </button>`).join('');
   const reste = visibles.length > limite
     ? `<p class="aide">${limite} comptes affichés sur ${visibles.length}. Utilise la recherche.</p>`
     : '';
   return lignes + reste;
+}
+function nomCompte(compte) {
+  return compte.email || compte.phoneNumber || compte.displayName || 'Compte anonyme';
+}
+function ouvrirCompte(app, compte) {
+  ouvrirPanneau(nomCompte(compte), app.nom, async (panneau) => {
+    panneau.app = app;
+    panneau.compte = compte;
+    panneau.admin = await chercherAdmin(app.projet, compte.localId).catch(() => null);
+    const estAdmin = panneau.admin && panneau.admin.actuel;
+    return `
+      ${compte.createdAt ? `<p class="aide">Inscrit le ${echapper(dateLisible(Number(compte.createdAt)))}</p>` : ''}
+      <button class="ligne" type="button" data-action="copier-uid" data-uid="${echapper(compte.localId)}">
+        Copier l’UID <span class="ligne-detail" data-libelle-uid>${echapper(compte.localId)}</span>
+      </button>
+      ${compte.email ? `
+        <button class="ligne" type="button" data-action="admin-compte">${estAdmin ? 'Retirer les droits admin' : 'Rendre admin'}</button>
+        <button class="ligne" type="button" data-action="lien-compte">Envoyer un lien de mot de passe</button>
+        <button class="ligne" type="button" data-action="bloquer-compte">${compte.disabled ? 'Débloquer le compte' : 'Bloquer le compte'}</button>` : ''}
+      <button class="bouton" type="button" data-action="tous-comptes">Tous les comptes</button>`;
+  });
+}
+// Reconnaît le cas simple admins/UID = valeur. Sinon renvoie null, et l'IA prend le relais.
+async function chercherAdmin(projet, uid) {
+  const [base] = await basesRtdb(projet.id);
+  const lire = async (chemin) => JSON.parse(await appelRtdb(`${base.adresse}/${chemin}.json?shallow=true`));
+  const dossier = base && Object.keys(await lire('') || {}).find((cle) => /^admins?$/i.test(cle));
+  const contenu = dossier && await lire(encodeURIComponent(dossier));
+  if (!contenu || typeof contenu !== 'object') {
+    return null;
+  }
+  const modele = await lire(`${encodeURIComponent(dossier)}/${encodeURIComponent(Object.keys(contenu)[0])}`);
+  if (typeof modele === 'object') {
+    return null;
+  }
+  return { chemin: `${dossier}/{{uid}}`, valeur: modele, actuel: contenu[uid] !== undefined };
+}
+function changerAdmin() {
+  const { app, compte, admin } = etat.panneau;
+  if (!admin) {
+    etat.demandes[app.cle] = 'Donne les droits admin à un utilisateur existant, de la façon attendue par cette application.';
+    ouvrirDemande(app);
+    return;
+  }
+  const action = admin.actuel
+    ? { type: 'retirer', base: 'rtdb', chemin: admin.chemin }
+    : { type: 'donnee', base: 'rtdb', chemin: admin.chemin, valeur: admin.valeur };
+  confirmerPlan(app, { actions: [{ type: 'compte', email: compte.email }, action] }, {});
+}
+// Cherche où l'app range ses utilisateurs et reprend les champs d'une fiche existante comme modèle.
+function ajouterCompte(app, utilisateurs) {
+  ouvrirPanneau('Ajouter un utilisateur', app.nom, async (panneau) => {
+    panneau.app = app;
+    const fiche = await chercherModele(app.projet, utilisateurs).catch(() => null);
+    const champs = [
+      { cle: 'email', nom: 'E-mail', type: 'email' },
+      { cle: 'nom', nom: 'Nom', type: 'texte', facultatif: true }
+    ];
+    const actions = [{ type: 'utilisateur', email: '{{email}}', nom: '{{nom}}' }];
+    if (fiche) {
+      const valeur = {};
+      Object.entries(fiche.modele).forEach(([cle, exemple], i) => {
+        const automatique = valeurAutomatique(cle, exemple, fiche.uid);
+        if (automatique) {
+          valeur[cle] = automatique;
+        } else if (typeof exemple !== 'object') {
+          const type = { number: 'nombre', boolean: 'oui_non' }[typeof exemple] || 'texte';
+          const repris = type === 'oui_non' || /role|rôle|type|statut|status/i.test(cle);
+          champs.push({ cle: 'fiche' + i, nom: cle, type, valeur: repris ? exemple : undefined, facultatif: true, champFiche: cle });
+          valeur[cle] = `{{fiche${i}}}`;
+        }
+      });
+      actions.push({ type: 'donnee', base: 'rtdb', chemin: `${fiche.dossier}/{{uid}}`, valeur });
+    }
+    panneau.plan = { resume: 'Ajouter un utilisateur', champs, actions };
+    return `
+      <p class="aide">${fiche
+        ? `Bzone créera aussi sa fiche dans ${echapper(fiche.dossier)}, sur le modèle d’une fiche existante. Un champ laissé vide ne sera pas écrit.`
+        : 'Bzone n’a pas trouvé de fiches utilisateurs dans la Realtime Database. Seul le compte sera créé. Si l’app attend plus, passe par « Demander à l’IA ».'}</p>
+      ${champs.map((c, i) => champSaisie(c, i)).join('')}
+      <button class="bouton bouton-principal" type="button" data-action="saisir-plan">Continuer</button>`;
+  });
+}
+function valeurAutomatique(cle, exemple, uid) {
+  if (exemple === uid) return '{{uid}}';
+  if (typeof exemple === 'string' && /mail/i.test(cle)) return '{{email}}';
+  if (/creat|cree|créé|inscri|joined/i.test(cle)) {
+    if (typeof exemple === 'number' && exemple > 1e12) return '{{maintenant}}';
+    if (/^\d{4}-\d\d-\d\dT/.test(exemple)) return '{{date}}';
+  }
+  if (typeof exemple === 'string' && /^(nom|name|displayname|fullname|nomcomplet)$/i.test(cle)) return '{{nom}}';
+  return '';
+}
+async function chercherModele(projet, utilisateurs) {
+  const [base] = await basesRtdb(projet.id);
+  if (!base) {
+    return null;
+  }
+  const lire = async (chemin, suite = '') => JSON.parse(await appelRtdb(`${base.adresse}/${chemin}.json${suite}`));
+  const dossiers = Object.keys(await lire('', '?shallow=true') || {})
+    .filter((cle) => /user|utilisateur|client|profil|member|membre|employ|staff/i.test(cle));
+  for (const dossier of dossiers) {
+    const cles = await lire(encodeURIComponent(dossier), '?shallow=true');
+    const compte = utilisateurs.find((u) => cles && typeof cles === 'object' && cles[u.localId] !== undefined);
+    if (compte) {
+      const modele = await lire(`${encodeURIComponent(dossier)}/${encodeURIComponent(compte.localId)}`);
+      if (modele && typeof modele === 'object') {
+        return { dossier, modele, uid: compte.localId };
+      }
+    }
+  }
+  return null;
+}
+function saisirPlan(bouton) {
+  const { app, plan } = etat.panneau;
+  const saisies = lireSaisies(plan.champs, bouton);
+  if (!saisies) {
+    return;
+  }
+  // Les champs de fiche laissés vides ne sont pas écrits.
+  const actions = plan.actions.map((action) => {
+    if (action.type !== 'donnee' || !plan.champs.some((c) => c.champFiche)) {
+      return action;
+    }
+    const valeur = { ...action.valeur };
+    plan.champs.forEach((c, i) => {
+      const vide = document.querySelector(`[data-champ="${i}"]`).value.trim() === '';
+      if (vide) {
+        Object.keys(valeur).filter((cle) => valeur[cle] === `{{${c.cle}}}`).forEach((cle) => delete valeur[cle]);
+      }
+    });
+    return { ...action, valeur };
+  }).filter((action) => action.type !== 'donnee' || JSON.stringify(action.valeur) !== '{}');
+  confirmerPlan(app, { ...plan, actions }, saisies);
 }
 // Boutons du tableau de bord (attribut data-outil). Chaque outil reçoit l'app ouverte et le bouton touché.
 const OUTILS = {
@@ -2544,7 +3135,6 @@ const ACTIONS = {
   restaurer: restaurerVersion,
   exporter: exporterDonnees,
   'connecter-github': connecterGithub,
-  outil: (bouton) => OUTILS[bouton.dataset.outil](etat.panneau.app),
   choisir: (bouton) => etat.panneau.choix[Number(bouton.dataset.index)](),
   puce: (bouton) => {
     etat.panneau.manuel[bouton.dataset.cle] = bouton.getAttribute('aria-pressed') !== 'true';
@@ -2560,13 +3150,28 @@ const ACTIONS = {
       signaler(bouton, 'Aucun changement reconnu');
     }
   },
-  'copier-code': async (bouton) => {
-    signaler(bouton, 'Lecture…');
+  'saisir-plan': saisirPlan,
+  'executer-plan': executerPlan,
+  'ajouter-compte': () => ajouterCompte(etat.app, etat.panneau.utilisateurs),
+  'gerer-compte': (bouton) => {
+    ouvrirCompte(etat.app, etat.panneau.utilisateurs.find((u) => u.localId === bouton.dataset.uid));
+  },
+  'tous-comptes': () => ouvrirUtilisateurs(etat.app.projet),
+  'admin-compte': changerAdmin,
+  'bloquer-compte': () => {
+    const { app, compte } = etat.panneau;
+    confirmerPlan(app, { actions: [{ type: 'compte', email: compte.email, bloque: !compte.disabled }] }, {});
+  },
+  'lien-compte': async (bouton) => {
+    const { app, compte } = etat.panneau;
+    bouton.disabled = true;
     try {
-      const { texte } = await lireCode(etat.panneau.app.depot);
-      signaler(bouton, await copierTexte(texte) ? 'Code copié' : 'Copie refusée, réessaie');
+      await envoyerLienMotDePasse(app.projet, compte.email);
+      signaler(bouton, 'Lien envoyé à ' + compte.email);
     } catch (erreur) {
       signaler(bouton, erreur.message);
+    } finally {
+      bouton.disabled = false;
     }
   },
   modele: (bouton) => {
