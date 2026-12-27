@@ -80,9 +80,13 @@ select:focus-visible {
 
 .entete h1 {
   flex: 1;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: 1.25rem;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bouton-icone {
@@ -126,6 +130,9 @@ main {
 
 .outil:active {
   background: var(--surface-2);
+}
+.outil + .outil {
+  margin-top: 8px;
 }
 
 .outil-icone {
@@ -230,23 +237,7 @@ main {
   transition: transform 0.18s ease;
 }
 
-.projet-tete[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
 
-.projet-actions {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-  padding: 2px 16px 16px;
-}
-.projet-actions .bouton {
-  padding: 0 4px;
-  font-size: 0.9rem;
-}
-.projet-actions .bouton-principal {
-  grid-column: span 2;
-}
 .projet-alerte {
   display: block;
   margin-top: 2px;
@@ -584,6 +575,79 @@ main {
   background: var(--surface-2);
   color: var(--texte);
 }
+.bord {
+  display: grid;
+  gap: 22px;
+}
+.bord-ia {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.bord-ia .bouton {
+  min-height: 54px;
+  padding: 0 8px;
+}
+.bord h2 {
+  margin: 0 4px 8px;
+  color: var(--texte-2);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.groupe {
+  overflow: hidden;
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+.rangee {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px 8px 16px;
+  color: var(--texte);
+  text-align: left;
+  text-decoration: none;
+}
+
+.rangee + .rangee {
+  border-top: 1px solid var(--trait);
+}
+
+.rangee:active {
+  background: var(--surface-2);
+}
+
+.rangee svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--texte-2);
+}
+.rangee-textes {
+  flex: 1;
+  min-width: 0;
+}
+
+.rangee-nom,
+.rangee-detail {
+  display: block;
+}
+
+.rangee-nom {
+  font-weight: 600;
+}
+
+.rangee-detail {
+  color: var(--texte-2);
+  font-size: 0.86rem;
+}
+
+.rangee-detail.a-verifier {
+  color: var(--erreur);
+}
 
 @media (min-width: 720px) {
   .voile {
@@ -650,6 +714,12 @@ main {
   <span class="outil-info">Rules, données et comptes Firebase</span>
 </span>
     </button>
+<button id="btn-reprendre" class="outil" type="button" hidden>
+  <span>
+    <span class="outil-nom" id="reprendre-nom"></span>
+    <span class="outil-info">Reprendre où tu en étais</span>
+  </span>
+</button>
     <p id="compte" class="compte" hidden></p>
   </section>
 
@@ -658,6 +728,7 @@ main {
     <div id="etat-projets" aria-live="polite"></div>
     <ul id="liste-projets" class="liste"></ul>
   </section>
+<section id="vue-projet" class="bord" hidden></section>
 </main>
 
 <div id="voile" class="voile" hidden>
@@ -724,6 +795,7 @@ const PERMISSIONS = [
 ];
 
 const CLE_EMAIL = 'bzone_email';
+const CLE_DERNIER = 'bzone_dernier_projet';
 const CLE_SAUVEGARDES = 'bzone_sauvegardes';
 // Projet Firebase qui garde l'historique des rules Realtime Database.
 const PROJET_BZONE = 'bzone-519018';
@@ -735,10 +807,13 @@ const etat = {
   jeton: null,
   expiration: 0,
   projets: [],
-  projetOuvert: null,
   modale: null,
   panneau: null,
+  vue: 'accueil',
+  app: null,
   alertes: {},
+  bilans: {},
+  compteurs: {},
   brouillons: {},
   apps: [],
   depots: [],
@@ -1037,8 +1112,9 @@ try {
   afficherChargement(zone, 'Chargement de tes apps…');
   const [projets] = await Promise.all([lireProjets(), chargerDepots()]);
   etat.projets = projets;
-  etat.projetOuvert = null;
   etat.alertes = {};
+  etat.bilans = {};
+  etat.compteurs = {};
   $('recherche').value = '';
   assemblerApps();
   afficherProjets();
@@ -1073,54 +1149,171 @@ if (etat.avisGithub) {
 }
 
   $('liste-projets').innerHTML = visibles.map((p) => {
-const ouvert = p.cle === etat.projetOuvert;
 const alerte = (p.projet && etat.alertes[p.projet.id]) || '';
 return `
   <li class="projet">
-    <button class="projet-tete" type="button" data-projet="${echapper(p.cle)}" aria-expanded="${ouvert}">
+    <button class="projet-tete" type="button" data-projet="${echapper(p.cle)}">
       <span class="projet-textes">
         <span class="projet-nom">${echapper(p.nom)}</span>
         <span class="projet-id">${echapper(p.detail)}</span>
         <span class="projet-alerte" data-alerte="${p.projet ? echapper(p.projet.id) : ''}" ${alerte ? '' : 'hidden'}>${echapper(alerte)}</span>
       </span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      ${CHEVRON}
     </button>
-    <div class="projet-actions" ${ouvert ? '' : 'hidden'}>
-      <button class="bouton bouton-principal" type="button" data-outil="demander" data-id="${echapper(p.cle)}">Demander à l’IA</button>
-      <button class="bouton" type="button" data-outil="coller" data-id="${echapper(p.cle)}">Coller la réponse</button>
-      <button class="bouton" type="button" data-outil="plus" data-id="${echapper(p.cle)}">Plus</button>
-    </div>
   </li>`;
   }).join('');
 }
 
 function clicListe(evenement) {
-  const boutonRules = evenement.target.closest('[data-rules]');
-if (boutonRules) {
-  ouvrirRules(boutonRules.dataset.rules);
-  return;
-}
-
-const boutonOutil = evenement.target.closest('[data-outil]');
-if (boutonOutil) {
-  const app = etat.apps.find((a) => a.cle === boutonOutil.dataset.id);
-  etat.suite = null;
-  OUTILS[boutonOutil.dataset.outil](app);
-  return;
-}
 
   const tete = evenement.target.closest('[data-projet]');
   if (!tete) {
     return;
   }
 
-  const id = tete.dataset.projet;
-  etat.projetOuvert = etat.projetOuvert === id ? null : id;
-  document.querySelectorAll('.projet-tete').forEach((bouton) => {
-    const ouvert = bouton.dataset.projet === etat.projetOuvert;
-    bouton.setAttribute('aria-expanded', String(ouvert));
-    bouton.nextElementSibling.hidden = !ouvert;
+ouvrirProjet(etat.apps.find((a) => a.cle === tete.dataset.projet));
+}
+const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+function ouvrirProjet(app) {
+  etat.app = app;
+  ecrireMemo(CLE_DERNIER, JSON.stringify({ id: app.projet.id, nom: app.nom }));
+  history.pushState({ vue: 'projet' }, '');
+  montrerVue('projet');
+  afficherProjet();
+  window.scrollTo(0, 0);
+  if (!etat.compteurs[app.projet.id]) {
+    compterContenu(app.projet);
+  }
+}
+// Tableau de bord du projet ouvert.
+function afficherProjet() {
+  const { projet, depot } = etat.app;
+  const bilan = etat.bilans[projet.id] || {};
+  const compteurs = etat.compteurs[projet.id] || {};
+
+  const textes = (nom, detail, aVerifier) => `
+    <span class="rangee-textes">
+      <span class="rangee-nom">${nom}</span>
+      ${detail ? `<span class="rangee-detail ${aVerifier ? 'a-verifier' : ''}">${echapper(detail)}</span>` : ''}
+    </span>
+    ${CHEVRON}`;
+  const rangee = (outil, nom, detail = '', aVerifier = false, service = '') => {
+    return `<button class="rangee" type="button" data-outil="${outil}" data-service="${service}">${textes(nom, detail, aVerifier)}</button>`;
+  };
+  const lien = (adresse, nom) => `<a class="rangee" href="${echapper(adresse)}" target="_blank" rel="noopener">${textes(nom)}</a>`;
+
+  const rules = Object.entries(SERVICES).map(([service, infos]) => {
+    return rangee('rules', infos.nom, texteBilan(bilan[service]), bilan[service] > 0, service);
   });
+  const liens = [rangee('config', 'Config Firebase')];
+  if (depot) {
+    liens.push(rangee('code', 'Copier le code', 'index.html, depuis GitHub'));
+    if (depot.has_pages) {
+      liens.unshift(lien(lienPwa(depot), 'Ouvrir la PWA'));
+    }
+    liens.push(lien(depot.html_url, 'Voir sur GitHub'));
+  }
+  liens.push(rangee('console', 'Console Firebase'));
+
+  $('vue-projet').innerHTML = `
+    <div class="bord-ia">
+      <button class="bouton bouton-principal" type="button" data-outil="demander">Demander à l’IA</button>
+      <button class="bouton" type="button" data-outil="coller">Coller la réponse</button>
+    </div>
+    <div>
+      <h2>Rules</h2>
+      <div class="groupe">${rules.join('')}</div>
+    </div>
+    <div>
+      <h2>Contenu</h2>
+      <div class="groupe">
+        ${rangee('utilisateurs', 'Utilisateurs', compteurs.comptes || 'Comptage…')}
+        ${rangee('donnees', 'Données Realtime', compteurs.dossiers || 'Comptage…')}
+      </div>
+    </div>
+    <div>
+      <h2>App</h2>
+      <div class="groupe">${liens.join('')}</div>
+    </div>`;
+}
+function texteBilan(valeur) {
+  if (valeur === undefined) return 'Vérification…';
+  if (valeur === 'erreur') return 'Vérification impossible';
+  if (valeur === 'absent') return 'Non activé';
+  if (valeur === 0) return 'Aucun accès trop ouvert repéré';
+  return valeur > 1 ? `${valeur} accès à vérifier` : '1 accès à vérifier';
+}
+async function compterContenu(projet) {
+  const compterDossiers = async () => {
+    const [base] = await basesRtdb(projet.id);
+    if (!base) {
+      return 'Non activé';
+    }
+    const valeur = JSON.parse(await appelRtdb(base.adresse + '/.json?shallow=true'));
+    const nombre = valeur && typeof valeur === 'object' ? Object.keys(valeur).length : 0;
+    return nombre > 1 ? `${nombre} dossiers` : (nombre ? '1 dossier' : 'Vide');
+  };
+  const compterComptes = async () => {
+    const nombre = (await lireUtilisateurs(projet.id)).length;
+    return nombre > 1 ? `${nombre} comptes` : (nombre ? '1 compte' : 'Aucun compte');
+  };
+  const [dossiers, comptes] = await Promise.all([
+    compterDossiers().catch(() => 'Lecture impossible'),
+    compterComptes().catch(() => 'Lecture impossible')
+  ]);
+  etat.compteurs[projet.id] = { dossiers, comptes };
+  rafraichirProjet(projet);
+}
+function rafraichirProjet(projet) {
+  if (etat.vue === 'projet' && etat.app.projet.id === projet.id) {
+    afficherProjet();
+  }
+}
+// Dans un projet, on ne recharge que ce projet.
+async function actualiser() {
+  if (etat.vue !== 'projet') {
+    chargerProjets();
+    return;
+  }
+  const { projet } = etat.app;
+  try {
+    await seConnecter();
+  } catch (erreur) {
+    ouvrirPanneau('Connexion', etat.app.nom, () => `<p class="aide">${echapper(erreur.message)}</p>`, false);
+    return;
+  }
+  delete etat.bilans[projet.id];
+  delete etat.compteurs[projet.id];
+  afficherProjet();
+  verifierProjet(projet);
+  compterContenu(projet);
+}
+async function copierCode(app, bouton) {
+  const detail = bouton.querySelector('.rangee-detail');
+  signaler(detail, 'Lecture…');
+  try {
+    const { texte } = await lireCode(app.depot);
+    signaler(detail, await copierTexte(texte) ? 'Code copié' : 'Copie refusée, réessaie');
+  } catch (erreur) {
+    signaler(detail, erreur.message);
+  }
+}
+function lireDernier() {
+  try {
+    return JSON.parse(lireMemo(CLE_DERNIER)) || null;
+  } catch (e) {
+    return null;
+  }
+}
+async function reprendreProjet() {
+  const dernier = lireDernier();
+  history.pushState({ vue: 'firebase' }, '');
+  montrerVue('firebase');
+  await ouvrirFirebase();
+  const app = etat.apps.find((a) => a.projet.id === dernier.id);
+  if (app && etat.vue === 'firebase') {
+    ouvrirProjet(app);
+  }
 }
 
 const SERVICES = {
@@ -1129,20 +1322,15 @@ const SERVICES = {
   storage: { nom: 'Storage', chercher: basesStorage, ruleset: 'firebase.storage' }
 };
 
-function ouvrirRules(projetId) {
-const projet = etat.projets.find((p) => p.id === projetId);
-if (etat.panneau) {
-  fermerPanneau();
-  history.replaceState({ vue: 'firebase', modale: true }, '');
-} else {
-  history.pushState({ vue: 'firebase', modale: true }, '');
-}
-etat.modale = { projet, service: 'rtdb', texte: '', demande: 0, caches: {} };
-$('modale-projet').textContent = projet.nom;
-$('voile').hidden = false;
-document.body.style.overflow = 'hidden';
-$('btn-fermer').focus();
-choisirService('rtdb');
+function ouvrirRules(projetId, service = 'rtdb') {
+  const projet = etat.projets.find((p) => p.id === projetId);
+  history.pushState({ vue: 'projet', modale: true }, '');
+  etat.modale = { projet, service, texte: '', demande: 0, caches: {} };
+  $('modale-projet').textContent = projet.nom;
+  $('voile').hidden = false;
+  document.body.style.overflow = 'hidden';
+  $('btn-fermer').focus();
+  choisirService(service);
 }
 
 function fermerRules() {
@@ -1341,26 +1529,29 @@ function analyserRuleset(texte) {
   return alertes;
 }
 async function verifierProjet(projet) {
-  let nombre = 0;
-  let complet = true;
-  const presents = {};
+  const bilan = {};
   for (const [service, infos] of Object.entries(SERVICES)) {
     try {
       const bases = await infos.chercher(projet.id);
-      presents[service] = bases.length > 0;
-      for (const base of bases) {
-        nombre += analyserRules(service, await base.lire()).length;
-      }
+      const textes = await Promise.all(bases.map((b) => b.lire()));
+      bilan[service] = bases.length
+        ? textes.reduce((total, texte) => total + analyserRules(service, texte).length, 0)
+        : 'absent';
     } catch (e) {
-      complet = false;
+      bilan[service] = 'erreur';
     }
   }
-  etat.services[projet.id] = presents;
+  etat.bilans[projet.id] = bilan;
+  etat.services[projet.id] = Object.fromEntries(
+    Object.entries(bilan).filter(([, v]) => v !== 'erreur').map(([service, v]) => [service, v !== 'absent'])
+  );
 
+  const valeurs = Object.values(bilan);
+  const nombre = valeurs.reduce((total, v) => total + (Number(v) || 0), 0);
   let message = '';
   if (nombre) {
-    message = nombre > 1 ? `${nombre} accès à vérifier` : '1 accès à vérifier';
-  } else if (!complet) {
+    message = texteBilan(nombre);
+  } else if (valeurs.includes('erreur')) {
     message = 'Vérification des rules incomplète';
   }
   etat.alertes[projet.id] = message;
@@ -1371,6 +1562,7 @@ async function verifierProjet(projet) {
       zone.hidden = !message;
     }
   });
+  rafraichirProjet(projet);
 }
 function listeAlertes(alertes) {
   return alertes.map((a) => `<p>${echapper(a)}</p>`).join('');
@@ -1679,19 +1871,14 @@ async function connecterGithub(bouton) {
 // Une app = un projet Firebase, avec son dépôt GitHub si Bzone le trouve.
 function assemblerApps() {
   const relies = new Set();
-  const apps = etat.depots.map((depot) => {
+  const apps = [];
+  etat.depots.forEach((depot) => {
     const lien = etat.liens[cleDepot(depot)];
     const projet = lien && etat.projets.find((p) => p.id === lien.projet);
     if (projet) {
       relies.add(projet.id);
+      apps.push({ cle: 'depot:' + depot.name, nom: depot.name, detail: 'GitHub + Firebase ' + projet.id, depot, projet });
     }
-    return {
-      cle: 'depot:' + depot.name,
-      nom: depot.name,
-      detail: projet ? 'GitHub + Firebase ' + projet.id : 'GitHub',
-      depot,
-      projet
-    };
   });
   const seuls = etat.projets.filter((p) => !relies.has(p.id)).map((projet) => ({
     cle: 'projet:' + projet.id,
@@ -1699,7 +1886,16 @@ function assemblerApps() {
     detail: 'Firebase ' + projet.id,
     projet
   }));
-  etat.apps = [...apps.filter((a) => a.projet), ...seuls];
+  etat.apps = [...apps, ...seuls];
+
+  // Le projet ouvert récupère son dépôt dès que Bzone le trouve.
+  if (etat.vue === 'projet') {
+    etat.app = etat.apps.find((a) => a.cle === etat.app.cle)
+      || etat.apps.find((a) => a.projet.id === etat.app.projet.id)
+      || etat.app;
+    montrerVue('projet');
+    afficherProjet();
+  }
 }
 function cleDepot(depot) {
   return depot.name.replace(/[.#$[\]/]/g, '_');
@@ -1965,33 +2161,6 @@ function traiterReponse(app, reponse) {
 }
 function lienPwa(depot) {
   return `https://${depot.owner.login}.github.io/${encodeURIComponent(depot.name)}/`;
-}
-function ouvrirPlus(app) {
-  const bouton = (outil, nom) => `<button class="ligne" type="button" data-action="outil" data-outil="${outil}">${nom}</button>`;
-  const lien = (adresse, nom) => `<a class="ligne" href="${adresse}" target="_blank" rel="noopener">${nom}</a>`;
-  ouvrirPanneau('Plus', app.nom, (panneau) => {
-    panneau.app = app;
-    const lignes = [];
-    if (app.depot) {
-      if (app.depot.has_pages) {
-        lignes.push(lien(lienPwa(app.depot), 'Ouvrir la PWA'));
-      }
-      lignes.push(
-        '<button class="ligne" type="button" data-action="copier-code">Copier le code</button>',
-        lien(app.depot.html_url, 'Voir sur GitHub')
-      );
-    }
-    if (app.projet) {
-      lignes.push(
-        bouton('rules', 'Rules'),
-        bouton('config', 'Config Firebase'),
-        bouton('donnees', 'Données'),
-        bouton('utilisateurs', 'Utilisateurs'),
-        bouton('console', 'Console Firebase')
-      );
-    }
-    return lignes.join('');
-  }, false);
 }
 function ouvrirHistorique() {
   const { projet, service } = etat.modale;
@@ -2348,12 +2517,12 @@ function listeUtilisateurs(utilisateurs, recherche) {
     : '';
   return lignes + reste;
 }
-// Chaque outil reçoit l'app choisie.
+// Boutons du tableau de bord (attribut data-outil). Chaque outil reçoit l'app ouverte et le bouton touché.
 const OUTILS = {
   demander: ouvrirDemande,
   coller: ouvrirReponse,
-  plus: ouvrirPlus,
-  rules: (app) => ouvrirRules(app.projet.id),
+  code: copierCode,
+  rules: (app, bouton) => ouvrirRules(app.projet.id, bouton.dataset.service),
   config: (app) => ouvrirConfig(app.projet),
   donnees: (app) => ouvrirDonnees(app.projet),
   utilisateurs: (app) => ouvrirUtilisateurs(app.projet),
@@ -2423,12 +2592,17 @@ const ACTIONS = {
 };
 
 function montrerVue(vue) {
-const firebase = vue === 'firebase';
-$('vue-accueil').hidden = firebase;
-$('vue-firebase').hidden = !firebase;
-$('btn-retour').hidden = !firebase;
-$('btn-actualiser').hidden = !firebase;
-$('titre').textContent = firebase ? 'Mes apps' : 'Bzone';
+etat.vue = vue;
+$('vue-accueil').hidden = vue !== 'accueil';
+$('vue-firebase').hidden = vue !== 'firebase';
+$('vue-projet').hidden = vue !== 'projet';
+$('btn-retour').hidden = vue === 'accueil';
+$('btn-actualiser').hidden = vue === 'accueil';
+$('titre').textContent = vue === 'projet' ? etat.app.nom : (vue === 'firebase' ? 'Mes apps' : 'Bzone');
+
+const dernier = lireDernier();
+$('btn-reprendre').hidden = !dernier;
+$('reprendre-nom').textContent = dernier ? dernier.nom : '';
 }
 
 // Le bouton retour du téléphone ferme la modale, puis revient à l'accueil.
@@ -2445,8 +2619,9 @@ if (etat.panneau) {
 if (etat.modale) {
   fermerRules();
 }
-  const vue = evenement.state && evenement.state.vue === 'firebase' ? 'firebase' : 'accueil';
-  montrerVue(vue);
+const cible = evenement.state && evenement.state.vue;
+const vue = cible === 'firebase' || (cible === 'projet' && etat.app) ? cible : 'accueil';
+montrerVue(vue);
   if (vue === 'firebase') {
     if (etat.projets.length) {
       afficherProjets();
@@ -2461,9 +2636,17 @@ $('btn-firebase').addEventListener('click', () => {
   montrerVue('firebase');
   ouvrirFirebase();
 });
+$('btn-reprendre').addEventListener('click', reprendreProjet);
+$('vue-projet').addEventListener('click', (evenement) => {
+  const bouton = evenement.target.closest('[data-outil]');
+  if (bouton) {
+    etat.suite = null;
+    OUTILS[bouton.dataset.outil](etat.app, bouton);
+  }
+});
 
 $('btn-retour').addEventListener('click', () => history.back());
-$('btn-actualiser').addEventListener('click', chargerProjets);
+$('btn-actualiser').addEventListener('click', actualiser);
 $('recherche').addEventListener('input', afficherProjets);
 $('liste-projets').addEventListener('click', clicListe);
 
@@ -2529,6 +2712,7 @@ $('panneau-corps').addEventListener('change', (evenement) => {
 });
 
 history.replaceState({ vue: 'accueil' }, '');
+montrerVue('accueil');
 </script>
 <!-- mastercode:modules:start -->
 <script>
