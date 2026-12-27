@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<!--#BLOC:head-->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bzone</title>
+<meta name="description" content="Zone">
+<meta name="theme-color" content="#242b36">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<!--#FIN:head-->
+
+<style>
+/*#BLOC:css-base*/
+:root {
+  --fond: #1b2027;
+  --surface: #242b34;
+  --surface-2: #2e3742;
+  --trait: #3b4653;
+  --texte: #edf0f3;
+  --texte-2: #a9b4c0;
+  --accent: #f2b04a;
+  --sur-accent: #271a04;
+  --erreur: #ff9d8a;
+  --succes: #8fd6a4;
+  --rayon: 14px;
+  --police: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--police);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+/*#FIN:css-base*/
+
+/*#BLOC:css-entete*/
+.entete {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(60px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 16px 0;
+  background: var(--fond);
+  border-bottom: 1px solid var(--trait);
+}
+
+.entete h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.bouton-icone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--texte-2);
+}
+
+.bouton-icone:active {
+  background: var(--surface-2);
+}
+
+.bouton-icone svg {
+  width: 22px;
+  height: 22px;
+}
+
+#btn-retour {
+  margin-left: -10px;
+}
+/*#FIN:css-entete*/
+
+/*#BLOC:css-vues*/
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+.outil {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  text-align: left;
+}
+
+.outil:active {
+  background: var(--surface-2);
+}
+
+.outil-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.outil-icone svg {
+  width: 26px;
+  height: 26px;
+}
+
+.outil-nom {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.outil-info {
+  display: block;
+  color: var(--texte-2);
+  font-size: 0.92rem;
+}
+
+.compte {
+  margin: 16px 4px 0;
+  color: var(--texte-2);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+/*#FIN:css-vues*/
+
+/*#BLOC:css-projets*/
+.recherche {
+  width: 100%;
+  height: 48px;
+  margin-bottom: 14px;
+  padding: 0 16px;
+  border: 1px solid var(--trait);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.recherche::placeholder {
+  color: var(--texte-2);
+}
+
+.liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projet {
+  margin-bottom: 8px;
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+
+.projet-tete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.projet-textes {
+  flex: 1;
+  min-width: 0;
+}
+
+.projet-nom,
+.projet-id {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projet-nom {
+  font-weight: 600;
+}
+
+.projet-id {
+  color: var(--texte-2);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.projet-tete svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--texte-2);
+  transition: transform 0.18s ease;
+}
+
+.projet-tete[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.projet-actions {
+  padding: 2px 16px 16px;
+}
+/*#FIN:css-projets*/
+
+/*#BLOC:css-boutons*/
+.bouton {
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.bouton-principal {
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.bouton:active {
+  filter: brightness(0.9);
+}
+
+.bouton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/*#FIN:css-boutons*/
+
+/*#BLOC:css-etats*/
+.etat {
+  padding: 28px 8px;
+  color: var(--texte-2);
+  text-align: center;
+}
+
+.etat-erreur {
+  color: var(--erreur);
+}
+
+.etat p {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.chargement {
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 14px;
+  border: 3px solid var(--trait);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: tourner 0.8s linear infinite;
+}
+
+@keyframes tourner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chargement {
+    animation-duration: 2.4s;
+  }
+
+  .projet-tete svg {
+    transition: none;
+  }
+}
+/*#FIN:css-etats*/
+
+/*#BLOC:css-modale*/
+.voile {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: 24px;
+  background: rgba(9, 12, 16, 0.72);
+}
+
+.modale {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 760px;
+  height: 100%;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.modale-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px 8px 18px;
+}
+
+.modale-tete div {
+  flex: 1;
+  min-width: 0;
+}
+
+.modale-tete h2 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+.modale-tete p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--texte-2);
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onglets {
+  display: flex;
+  gap: 4px;
+  margin: 4px 16px 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--fond);
+}
+
+.onglet {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 6px;
+  border-radius: 9px;
+  color: var(--texte-2);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.onglet[aria-selected="true"] {
+  background: var(--surface-2);
+  color: var(--texte);
+}
+
+.choix-base {
+  width: auto;
+  height: 44px;
+  margin: 0 16px 12px;
+  padding: 0 12px;
+  border: 1px solid var(--trait);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.zone-code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--fond);
+  overscroll-behavior: contain;
+}
+
+.zone-code pre {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 16px;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  tab-size: 2;
+  user-select: text;
+}
+
+.c-commentaire {
+  color: #8a97a5;
+}
+
+.c-chaine {
+  color: #a9d6b5;
+}
+
+.c-mot {
+  color: var(--accent);
+}
+
+.modale-pied {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+
+.modale-pied .bouton {
+  width: 100%;
+  min-height: 50px;
+}
+
+.modale-pied .copie-ok {
+  background: var(--succes);
+  color: #0c2414;
+}
+
+@media (min-width: 720px) {
+  .voile {
+    align-items: center;
+    padding: 32px;
+  }
+
+  .modale {
+    max-height: 820px;
+    border-radius: 20px;
+  }
+}
+/*#FIN:css-modale*/
+</style>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<meta property="og:title" content="Bzone">
+<meta name="twitter:title" content="Bzone">
+<meta name="application-name" content="Bzone">
+<meta name="apple-mobile-web-app-title" content="Bzone">
+<meta property="og:description" content="Zone">
+<meta name="twitter:description" content="Zone">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon.png">
+<meta property="og:image" content="https://mekeirish.github.io/Bzone/icon.png">
+<meta name="twitter:image" content="https://mekeirish.github.io/Bzone/icon.png">
+<meta name="twitter:card" content="summary">
+<meta property="og:url" content="https://mekeirish.github.io/Bzone/">
+<link rel="manifest" href="./manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1320x2868.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1206x2622.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2688.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./splash-1242x2208.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-750x1334.png">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-640x1136.png">
+</head>
+<body>
+
+<!--#BLOC:html-entete-->
+<header class="entete">
+  <button id="btn-retour" class="bouton-icone" type="button" aria-label="Retour" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <h1 id="titre">Bzone</h1>
+  <button id="btn-actualiser" class="bouton-icone" type="button" aria-label="Actualiser la liste" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+  </button>
+</header>
+<!--#FIN:html-entete-->
+
+<main>
+  <!--#BLOC:html-accueil-->
+  <section id="vue-accueil">
+    <button id="btn-firebase" class="outil" type="button">
+      <span class="outil-icone">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>
+      </span>
+      <span>
+        <span class="outil-nom">Firebase</span>
+        <span class="outil-info">Mes projets et leurs rules</span>
+      </span>
+    </button>
+    <p id="compte" class="compte" hidden></p>
+  </section>
+  <!--#FIN:html-accueil-->
+
+  <!--#BLOC:html-firebase-->
+  <section id="vue-firebase" hidden>
+    <input id="recherche" class="recherche" type="search" placeholder="Rechercher un projet" aria-label="Rechercher un projet" autocomplete="off" hidden>
+    <div id="etat-projets" aria-live="polite"></div>
+    <ul id="liste-projets" class="liste"></ul>
+  </section>
+  <!--#FIN:html-firebase-->
+</main>
+
+<!--#BLOC:html-modale-rules-->
+<div id="voile" class="voile" hidden>
+  <div class="modale" role="dialog" aria-modal="true" aria-labelledby="modale-titre">
+    <div class="modale-tete">
+      <div>
+        <h2 id="modale-titre">Rules</h2>
+        <p id="modale-projet"></p>
+      </div>
+      <button id="btn-fermer" class="bouton-icone" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="onglets" role="tablist">
+      <button class="onglet" type="button" role="tab" data-service="rtdb">Realtime Database</button>
+      <button class="onglet" type="button" role="tab" data-service="firestore">Firestore</button>
+    </div>
+    <select id="choix-base" class="choix-base" aria-label="Choisir la base" hidden></select>
+    <div id="zone-code" class="zone-code" aria-live="polite"></div>
+    <div class="modale-pied">
+      <button id="btn-copier" class="bouton bouton-principal" type="button" disabled>Copier les rules</button>
+    </div>
+  </div>
+</div>
+<!--#FIN:html-modale-rules-->
+
+<script>
+/*#BLOC:js-config*/
+const CLIENT_ID = '647312461164-msabgjuo2bafqug9aip65voo3opcklm4.apps.googleusercontent.com';
+
+// firebase.readonly : projets, bases et rules Firestore (lecture seule)
+// firebase.database + userinfo.email : exigés par Google pour lire les rules Realtime Database
+const PERMISSIONS = [
+  'https://www.googleapis.com/auth/firebase.readonly',
+  'https://www.googleapis.com/auth/firebase.database',
+  'https://www.googleapis.com/auth/userinfo.email'
+];
+
+const CLE_EMAIL = 'bzone_email';
+
+const $ = (id) => document.getElementById(id);
+
+const etat = {
+  jeton: null,
+  expiration: 0,
+  projets: [],
+  projetOuvert: null,
+  modale: null
+};
+/*#FIN:js-config*/
+
+/*#BLOC:js-utilitaires*/
+function echapper(texte) {
+  return String(texte)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function lireMemo(cle) {
+  try {
+    return localStorage.getItem(cle) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function ecrireMemo(cle, valeur) {
+  try {
+    localStorage.setItem(cle, valeur);
+  } catch (e) {
+    // Le stockage peut être bloqué : l'app fonctionne quand même.
+  }
+}
+
+function afficherChargement(zone, texte) {
+  zone.innerHTML = `<div class="etat"><div class="chargement"></div><p>${echapper(texte)}</p></div>`;
+}
+
+function afficherMessage(zone, texte) {
+  zone.innerHTML = `<div class="etat"><p>${echapper(texte)}</p></div>`;
+}
+
+function afficherErreur(zone, erreur, reessayer) {
+  const libelle = erreur.connexion ? 'Se connecter avec Google' : 'Réessayer';
+  zone.innerHTML = `
+    <div class="etat etat-erreur">
+      <p>${echapper(erreur.message)}</p>
+      <button class="bouton" type="button">${libelle}</button>
+    </div>`;
+  zone.querySelector('button').addEventListener('click', reessayer);
+}
+/*#FIN:js-utilitaires*/
+
+/*#BLOC:js-connexion*/
+function erreurConnexion(message) {
+  const erreur = new Error(message);
+  erreur.connexion = true;
+  return erreur;
+}
+
+function jetonValide() {
+  return Boolean(etat.jeton) && Date.now() < etat.expiration;
+}
+
+// À appeler directement depuis un appui, sinon le navigateur bloque la fenêtre Google.
+function seConnecter() {
+  if (jetonValide()) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resoudre, rejeter) => {
+    if (!window.google || !google.accounts || !google.accounts.oauth2) {
+      rejeter(erreurConnexion('La connexion Google n’est pas encore chargée. Vérifie ta connexion internet, puis réessaie.'));
+      return;
+    }
+
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: PERMISSIONS.join(' '),
+      login_hint: lireMemo(CLE_EMAIL),
+      prompt: '',
+      callback: (reponse) => {
+        if (reponse.error) {
+          rejeter(erreurConnexion('Google a refusé la connexion : ' + (reponse.error_description || reponse.error)));
+          return;
+        }
+        if (!google.accounts.oauth2.hasGrantedAllScopes(reponse, ...PERMISSIONS)) {
+          rejeter(erreurConnexion('Il manque une autorisation. Reconnecte-toi et coche toutes les cases.'));
+          return;
+        }
+        // Le jeton reste en mémoire seulement : rien n'est enregistré sur le téléphone.
+        etat.jeton = reponse.access_token;
+        etat.expiration = Date.now() + (Number(reponse.expires_in) - 60) * 1000;
+        chargerCompte();
+        resoudre();
+      },
+      error_callback: (erreur) => {
+        const messages = {
+          popup_closed: 'La fenêtre Google a été fermée avant la fin.',
+          popup_failed_to_open: 'La fenêtre Google a été bloquée. Autorise les pop-ups pour ce site.'
+        };
+        rejeter(erreurConnexion(messages[erreur.type] || 'La connexion Google a échoué.'));
+      }
+    });
+
+    client.requestAccessToken();
+  });
+}
+
+async function chargerCompte() {
+  try {
+    const infos = await appelGoogle('https://www.googleapis.com/oauth2/v3/userinfo');
+    if (infos.email) {
+      ecrireMemo(CLE_EMAIL, infos.email);
+      $('compte').textContent = 'Connecté : ' + infos.email;
+      $('compte').hidden = false;
+    }
+  } catch (e) {
+    // Simple information d'affichage : une erreur ici ne bloque rien.
+  }
+}
+/*#FIN:js-connexion*/
+
+/*#BLOC:js-api*/
+async function lireErreur(reponse) {
+  let detail = '';
+  try {
+    const corps = await reponse.json();
+    detail = typeof corps.error === 'string' ? corps.error : (corps.error && corps.error.message) || '';
+  } catch (e) {
+    // Réponse sans détail lisible.
+  }
+
+  if (reponse.status === 401) {
+    etat.jeton = null;
+    return erreurConnexion('Ta session Google a expiré.');
+  }
+
+  const erreur = new Error(`Erreur ${reponse.status}. ${detail}`.trim());
+  erreur.statut = reponse.status;
+  return erreur;
+}
+
+async function requete(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (e) {
+    const erreur = new Error('Impossible de joindre Google. Vérifie ta connexion internet.');
+    erreur.reseau = true;
+    throw erreur;
+  }
+}
+
+async function appelGoogle(url) {
+  if (!jetonValide()) {
+    throw erreurConnexion('Ta session Google a expiré.');
+  }
+  const reponse = await requete(url, { headers: { Authorization: 'Bearer ' + etat.jeton } });
+  if (!reponse.ok) {
+    throw await lireErreur(reponse);
+  }
+  return reponse.json();
+}
+
+// Récupère toutes les pages d'une liste Google.
+async function appelListe(url, champ) {
+  const elements = [];
+  let page = '';
+  do {
+    const separateur = url.includes('?') ? '&' : '?';
+    const suite = page ? `${separateur}pageToken=${encodeURIComponent(page)}` : '';
+    const donnees = await appelGoogle(url + suite);
+    elements.push(...(donnees[champ] || []));
+    page = donnees.nextPageToken || '';
+  } while (page);
+  return elements;
+}
+/*#FIN:js-api*/
+
+/*#BLOC:js-firebase-lecture*/
+async function lireProjets() {
+  const projets = await appelListe('https://firebase.googleapis.com/v1beta1/projects?pageSize=100', 'results');
+  return projets
+    .map((p) => ({ id: p.projectId, nom: p.displayName || p.projectId }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+// Chaque base renvoyée : { nom, lire() } où lire() donne le texte des rules.
+async function basesRtdb(projetId) {
+  const url = `https://firebasedatabase.googleapis.com/v1beta/projects/${projetId}/locations/-/instances?pageSize=100`;
+  const instances = await appelListe(url, 'instances');
+  return instances
+    .filter((i) => i.databaseUrl && i.state !== 'DELETED')
+    .map((i) => ({
+      nom: i.name.split('/').pop(),
+      lire: () => lireRulesRtdb(i.databaseUrl)
+    }));
+}
+
+async function lireRulesRtdb(adresse) {
+  if (!jetonValide()) {
+    throw erreurConnexion('Ta session Google a expiré.');
+  }
+  const url = adresse.replace(/\/$/, '') + '/.settings/rules.json';
+  let reponse;
+  try {
+    reponse = await requete(url, { headers: { Authorization: 'Bearer ' + etat.jeton } });
+  } catch (erreur) {
+    // Second format prévu par Firebase, si le navigateur refuse l'en-tête.
+    reponse = await requete(`${url}?access_token=${encodeURIComponent(etat.jeton)}`);
+  }
+  if (!reponse.ok) {
+    throw await lireErreur(reponse);
+  }
+  return reponse.text();
+}
+
+async function basesFirestore(projetId) {
+  const url = `https://firebaserules.googleapis.com/v1/projects/${projetId}/releases?pageSize=100`;
+  const publications = await appelListe(url, 'releases');
+  return publications
+    .map((r) => ({ service: r.name.split('/releases/')[1] || '', ruleset: r.rulesetName }))
+    .filter((r) => r.service === 'cloud.firestore' || r.service.startsWith('cloud.firestore/'))
+    .map((r) => ({
+      nom: r.service.split('/')[1] || '(default)',
+      lire: () => lireRulesFirestore(r.ruleset)
+    }))
+    .sort((a, b) => a.nom.localeCompare(b.nom));
+}
+
+async function lireRulesFirestore(ruleset) {
+  const donnees = await appelGoogle(`https://firebaserules.googleapis.com/v1/${ruleset}`);
+  const fichiers = (donnees.source && donnees.source.files) || [];
+  return fichiers.map((f) => f.content).join('\n\n');
+}
+/*#FIN:js-firebase-lecture*/
+
+/*#BLOC:js-projets*/
+async function ouvrirFirebase() {
+  if (etat.projets.length && jetonValide()) {
+    afficherProjets();
+    return;
+  }
+  await chargerProjets();
+}
+
+async function chargerProjets() {
+  const zone = $('etat-projets');
+  $('liste-projets').innerHTML = '';
+  $('recherche').hidden = true;
+  $('btn-actualiser').disabled = true;
+  afficherChargement(zone, jetonValide() ? 'Chargement de tes projets…' : 'Connexion à Google…');
+
+  try {
+    await seConnecter();
+    afficherChargement(zone, 'Chargement de tes projets…');
+    etat.projets = await lireProjets();
+    etat.projetOuvert = null;
+    $('recherche').value = '';
+    afficherProjets();
+  } catch (erreur) {
+    afficherErreur(zone, erreur, chargerProjets);
+  } finally {
+    $('btn-actualiser').disabled = false;
+  }
+}
+
+function afficherProjets() {
+  const zone = $('etat-projets');
+  const filtre = $('recherche').value.trim().toLowerCase();
+  const visibles = etat.projets.filter((p) => (p.nom + ' ' + p.id).toLowerCase().includes(filtre));
+
+  $('recherche').hidden = etat.projets.length < 6;
+  zone.innerHTML = '';
+
+  if (!etat.projets.length) {
+    afficherMessage(zone, 'Aucun projet Firebase sur ce compte Google.');
+  } else if (!visibles.length) {
+    afficherMessage(zone, 'Aucun projet ne correspond à ta recherche.');
+  }
+
+  $('liste-projets').innerHTML = visibles.map((p) => {
+    const ouvert = p.id === etat.projetOuvert;
+    return `
+      <li class="projet">
+        <button class="projet-tete" type="button" data-projet="${echapper(p.id)}" aria-expanded="${ouvert}">
+          <span class="projet-textes">
+            <span class="projet-nom">${echapper(p.nom)}</span>
+            <span class="projet-id">${echapper(p.id)}</span>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <div class="projet-actions" ${ouvert ? '' : 'hidden'}>
+          <button class="bouton bouton-principal" type="button" data-rules="${echapper(p.id)}">Rules</button>
+        </div>
+      </li>`;
+  }).join('');
+}
+
+function clicListe(evenement) {
+  const boutonRules = evenement.target.closest('[data-rules]');
+  if (boutonRules) {
+    ouvrirRules(boutonRules.dataset.rules);
+    return;
+  }
+
+  const tete = evenement.target.closest('[data-projet]');
+  if (!tete) {
+    return;
+  }
+
+  const id = tete.dataset.projet;
+  etat.projetOuvert = etat.projetOuvert === id ? null : id;
+  document.querySelectorAll('.projet-tete').forEach((bouton) => {
+    const ouvert = bouton.dataset.projet === etat.projetOuvert;
+    bouton.setAttribute('aria-expanded', String(ouvert));
+    bouton.nextElementSibling.hidden = !ouvert;
+  });
+}
+/*#FIN:js-projets*/
+
+/*#BLOC:js-modale-rules*/
+const SERVICES = {
+  rtdb: { nom: 'Realtime Database', chercher: basesRtdb },
+  firestore: { nom: 'Firestore', chercher: basesFirestore }
+};
+
+function ouvrirRules(projetId) {
+  const projet = etat.projets.find((p) => p.id === projetId);
+  etat.modale = { projet, service: 'rtdb', texte: '', demande: 0, caches: {} };
+  $('modale-projet').textContent = projet.nom;
+  $('voile').hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ vue: 'firebase', modale: true }, '');
+  $('btn-fermer').focus();
+  choisirService('rtdb');
+}
+
+function fermerRules() {
+  etat.modale = null;
+  $('voile').hidden = true;
+  document.body.style.overflow = '';
+}
+
+function definirTexte(texte) {
+  etat.modale.texte = texte;
+  const bouton = $('btn-copier');
+  bouton.disabled = !texte;
+  bouton.textContent = 'Copier les rules';
+  bouton.classList.remove('copie-ok');
+}
+
+async function choisirService(service) {
+  const modale = etat.modale;
+  const demande = ++modale.demande;
+  const zone = $('zone-code');
+  const choix = $('choix-base');
+  const actuel = () => etat.modale === modale && modale.demande === demande;
+
+  modale.service = service;
+  document.querySelectorAll('.onglet').forEach((onglet) => {
+    onglet.setAttribute('aria-selected', String(onglet.dataset.service === service));
+  });
+  choix.hidden = true;
+  definirTexte('');
+  afficherChargement(zone, 'Lecture des rules…');
+
+  try {
+    await seConnecter();
+    if (!modale.caches[service]) {
+      const bases = await SERVICES[service].chercher(modale.projet.id);
+      modale.caches[service] = { bases, index: 0 };
+    }
+    if (!actuel()) {
+      return;
+    }
+
+    const { bases, index } = modale.caches[service];
+    if (!bases.length) {
+      afficherMessage(zone, `Aucune rule ${SERVICES[service].nom} dans ce projet.`);
+      return;
+    }
+
+    if (bases.length > 1) {
+      choix.innerHTML = bases.map((b, i) => `<option value="${i}">${echapper(b.nom)}</option>`).join('');
+      choix.value = String(index);
+      choix.hidden = false;
+    }
+
+    const base = bases[index];
+    if (base.texte === undefined) {
+      base.texte = await base.lire();
+    }
+    if (!actuel()) {
+      return;
+    }
+    afficherCode(base.texte);
+  } catch (erreur) {
+    if (actuel()) {
+      afficherErreur(zone, erreur, () => choisirService(service));
+    }
+  }
+}
+
+function afficherCode(texte) {
+  definirTexte(texte);
+  if (!texte) {
+    afficherMessage($('zone-code'), 'Les rules sont vides.');
+    return;
+  }
+  $('zone-code').innerHTML = `<pre><code>${colorer(texte)}</code></pre>`;
+  $('zone-code').scrollTop = 0;
+}
+
+function colorer(texte) {
+  const motif = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(rules_version|service|match|allow|function|return|let|if|true|false|null)\b/g;
+  let resultat = '';
+  let position = 0;
+  for (const trouve of texte.matchAll(motif)) {
+    const classe = trouve[1] ? 'c-commentaire' : trouve[2] ? 'c-chaine' : 'c-mot';
+    resultat += echapper(texte.slice(position, trouve.index));
+    resultat += `<span class="${classe}">${echapper(trouve[0])}</span>`;
+    position = trouve.index + trouve[0].length;
+  }
+  return resultat + echapper(texte.slice(position));
+}
+
+async function copierRules() {
+  const texte = etat.modale && etat.modale.texte;
+  if (!texte) {
+    return;
+  }
+
+  let reussi = true;
+  try {
+    await navigator.clipboard.writeText(texte);
+  } catch (e) {
+    const champ = document.createElement('textarea');
+    champ.value = texte;
+    champ.style.position = 'fixed';
+    champ.style.opacity = '0';
+    document.body.appendChild(champ);
+    champ.select();
+    reussi = document.execCommand('copy');
+    champ.remove();
+  }
+
+  const bouton = $('btn-copier');
+  bouton.textContent = reussi ? 'Rules copiées' : 'Copie impossible, sélectionne le texte';
+  bouton.classList.toggle('copie-ok', reussi);
+  clearTimeout(copierRules.minuterie);
+  copierRules.minuterie = setTimeout(() => {
+    bouton.textContent = 'Copier les rules';
+    bouton.classList.remove('copie-ok');
+  }, 1800);
+}
+/*#FIN:js-modale-rules*/
+
+/*#BLOC:js-navigation*/
+function montrerVue(vue) {
+  const firebase = vue === 'firebase';
+  $('vue-accueil').hidden = firebase;
+  $('vue-firebase').hidden = !firebase;
+  $('btn-retour').hidden = !firebase;
+  $('btn-actualiser').hidden = !firebase;
+  $('titre').textContent = firebase ? 'Firebase' : 'Bzone';
+}
+
+// Le bouton retour du téléphone ferme la modale, puis revient à l'accueil.
+window.addEventListener('popstate', (evenement) => {
+  if (etat.modale) {
+    fermerRules();
+  }
+  const vue = evenement.state && evenement.state.vue === 'firebase' ? 'firebase' : 'accueil';
+  montrerVue(vue);
+  if (vue === 'firebase') {
+    if (etat.projets.length) {
+      afficherProjets();
+    } else if (!$('etat-projets').innerHTML) {
+      afficherErreur($('etat-projets'), erreurConnexion('Connecte-toi pour voir tes projets.'), chargerProjets);
+    }
+  }
+});
+/*#FIN:js-navigation*/
+
+/*#BLOC:js-demarrage*/
+$('btn-firebase').addEventListener('click', () => {
+  history.pushState({ vue: 'firebase' }, '');
+  montrerVue('firebase');
+  ouvrirFirebase();
+});
+
+$('btn-retour').addEventListener('click', () => history.back());
+$('btn-actualiser').addEventListener('click', chargerProjets);
+$('recherche').addEventListener('input', afficherProjets);
+$('liste-projets').addEventListener('click', clicListe);
+
+$('btn-fermer').addEventListener('click', () => history.back());
+$('btn-copier').addEventListener('click', copierRules);
+
+$('voile').addEventListener('click', (evenement) => {
+  if (evenement.target === $('voile')) {
+    history.back();
+  }
+});
+
+document.addEventListener('keydown', (evenement) => {
+  if (evenement.key === 'Escape' && etat.modale) {
+    history.back();
+  }
+});
+
+document.querySelectorAll('.onglet').forEach((onglet) => {
+  onglet.addEventListener('click', () => choisirService(onglet.dataset.service));
+});
+
+$('choix-base').addEventListener('change', (evenement) => {
+  const { service, caches } = etat.modale;
+  caches[service].index = Number(evenement.target.value);
+  choisirService(service);
+});
+
+history.replaceState({ vue: 'accueil' }, '');
+/*#FIN:js-demarrage*/
+</script>
+<!-- mastercode:modules:start -->
+<script>
+if ('serviceWorker' in navigator) {
+window.addEventListener('load',()=>{
+navigator.serviceWorker.register('./sw.js').catch(err=>console.error(err));
+});
+}
+</script>
+
+<style id="mastercode-native-style">
+html{
+  touch-action:manipulation;
+  overscroll-behavior:none;
+}
+body{
+  overscroll-behavior:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+input,textarea,[contenteditable="true"]{
+  -webkit-user-select:text;
+  user-select:text;
+}
+</style>
+<script>
+(function(){
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive:false });
+  document.addEventListener('contextmenu', function(e){
+    var t = e.target;
+    if(t && t.closest && t.closest('input,textarea,[contenteditable="true"]')) return;
+    e.preventDefault();
+  });
+})();
+</script>
+    
+
+<script>
+(function(){
+  if(!('wakeLock' in navigator)) return;
+  var lock = null;
+  async function acquire(){
+    try{
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', function(){ lock = null; });
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && !lock) acquire();
+  });
+  document.addEventListener('pointerdown', function(){ if(!lock) acquire(); }, { once:true });
+  acquire();
+})();
+</script>
+    
+
+<style id="mastercode-update-style">
+#mastercode-update{
+  position:fixed;
+  top:calc(44px + env(safe-area-inset-top, 0px));
+  left:50%;
+  transform:translate(-50%,-300%);
+  z-index:2147483100;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  max-width:calc(100% - 24px);
+  padding:7px 8px 7px 14px;
+  border-radius:999px;
+  background:rgba(17,19,25,.96);
+  border:1px solid rgba(232,184,76,.4);
+  box-shadow:0 8px 28px rgba(0,0,0,.4);
+  color:#f3d58f;
+  font:600 11px/1.2 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  transition:transform .3s ease;
+}
+#mastercode-update.show{
+  transform:translate(-50%,0);
+}
+#mastercode-update button{
+  border:0;
+  border-radius:999px;
+  padding:7px 12px;
+  background:linear-gradient(135deg,#f5d88f,#e8b84c);
+  color:#17130a;
+  font:800 10px/1 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:.05em;
+  cursor:pointer;
+}
+</style>
+<div id="mastercode-update">
+  <span>Nouvelle version disponible</span>
+  <button type="button" id="mastercode-update-btn">RECHARGER</button>
+</div>
+<script>
+(function(){
+  var el = document.getElementById('mastercode-update');
+  var btn = document.getElementById('mastercode-update-btn');
+  if(!el || !btn) return;
+  function beep(notes){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      var ctx = window.__mcAudio || (window.__mcAudio = new AC());
+      if(ctx.state === 'suspended') ctx.resume().catch(function(){});
+      var t0 = ctx.currentTime + .01;
+      notes.forEach(function(freq, i){
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        var t = t0 + i * .12;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(.08, t + .015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + .3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + .32);
+      });
+    }catch(e){}
+  }
+  document.addEventListener('pointerdown', function(){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      var ctx = window.__mcAudio || (window.__mcAudio = new AC());
+      if(ctx.state === 'suspended') ctx.resume().catch(function(){});
+    }catch(e){}
+  }, { once:true });
+  /* Compare la date de la page ouverte à celle du site : marche après FORGER, INJECTER ou un envoi par Hubcode */
+  var opened = Date.parse(document.lastModified);
+  var shown = false;
+  function check(){
+    if(shown || !navigator.onLine) return;
+    fetch('./index.html', { method:'HEAD', cache:'no-store' }).then(function(r){
+      var online = r.ok ? Date.parse(r.headers.get('last-modified') || '') : 0;
+      if(shown || !online || online <= opened + 1000) return;
+      shown = true;
+      el.classList.add('show');
+      beep([523.25, 783.99]);
+    }).catch(function(){});
+  }
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible') check();
+  });
+  setInterval(function(){
+    if(document.visibilityState === 'visible') check();
+  }, 300000);
+  setTimeout(check, 3000);
+  btn.addEventListener('click', function(){ location.reload(); });
+})();
+</script>
+    
+
+<script>
+(function(){
+  if(!navigator.vibrate) return;
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('button,[role="button"],a,input[type="button"],input[type="submit"]') : null;
+    if(t) navigator.vibrate(8);
+  }, true);
+})();
+</script>
+    
+
+<script>
+(function(){
+  var DARK = '#242b36';
+  var LIGHT = '#ffffff';
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function apply(){
+    var tag = document.querySelector('meta[name="theme-color"]');
+    if(!tag){
+      tag = document.createElement('meta');
+      tag.setAttribute('name', 'theme-color');
+      document.head.appendChild(tag);
+    }
+    tag.setAttribute('content', mq.matches ? DARK : LIGHT);
+  }
+  apply();
+  if(mq.addEventListener) mq.addEventListener('change', apply);
+})();
+</script>
+    
+
+<style id="mastercode-install-style">
+#mastercode-install{
+  position:fixed;
+  left:16px;
+  right:16px;
+  bottom:calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index:2147483000;
+  width:auto;
+  max-width:460px;
+  margin:0 auto;
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+#mastercode-install[hidden],
+#mastercode-install-panel[hidden]{
+  display:none!important;
+}
+#mastercode-install-button{
+  width:100%;
+  min-height:54px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:11px;
+  padding:13px 20px;
+  border:1px solid rgba(255,224,155,.5);
+  border-radius:17px;
+  color:#17130a;
+  background:linear-gradient(135deg,#f5d88f 0%,#e8b84c 48%,#d6a23a 100%);
+  box-shadow:0 9px 30px rgba(0,0,0,.3),0 0 24px rgba(232,184,76,.16);
+  font-size:13px;
+  font-weight:850;
+  letter-spacing:.045em;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s ease,filter .15s ease;
+}
+#mastercode-install-button:active{
+  transform:scale(.98);
+  filter:brightness(.95);
+}
+#mastercode-install-button svg{
+  width:21px;
+  height:21px;
+  flex-shrink:0;
+}
+#mastercode-install-panel{
+  margin-bottom:10px;
+  padding:17px;
+  color:#f8fafc;
+  background:rgba(17,19,25,.97);
+  border:1px solid rgba(232,184,76,.3);
+  border-radius:18px;
+  box-shadow:0 14px 45px rgba(0,0,0,.48);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
+#mastercode-install-panel .mc-install-title{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:12px;
+  color:#f3d58f;
+  font-size:14px;
+  font-weight:850;
+}
+#mastercode-install-panel .mc-install-close{
+  width:30px;
+  height:30px;
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:9px;
+  color:#cbd5e1;
+  background:rgba(255,255,255,.06);
+  font-size:19px;
+  cursor:pointer;
+}
+#mastercode-install-panel .mc-install-step{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  margin-top:12px;
+  color:#cbd5e1;
+  font-size:12px;
+  line-height:1.55;
+}
+#mastercode-install-panel .mc-install-number{
+  width:25px;
+  height:25px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  border-radius:8px;
+  color:#e8b84c;
+  background:rgba(232,184,76,.12);
+  font-size:11px;
+  font-weight:900;
+}
+#mastercode-install-panel strong{
+  color:#fff;
+}
+#mastercode-install-panel .mc-install-note{
+  margin-top:13px;
+  padding-top:11px;
+  border-top:1px solid rgba(255,255,255,.08);
+  color:#94a3b8;
+  font-size:10px;
+  line-height:1.5;
+}
+@media(min-width:700px){
+  #mastercode-install{
+    bottom:24px;
+  }
+}
+</style>
+
+<div id="mastercode-install" hidden>
+  <div id="mastercode-install-panel" hidden>
+    <div class="mc-install-title">
+      <span>Installer sur votre téléphone</span>
+      <button type="button" class="mc-install-close" id="mastercode-install-close" aria-label="Fermer">×</button>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">1</span>
+      <span>Appuyez sur le bouton <strong>Partager</strong> de Safari.</span>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">2</span>
+      <span>Faites défiler les options et choisissez <strong>Sur l’écran d’accueil</strong>.</span>
+    </div>
+    <div class="mc-install-step">
+      <span class="mc-install-number">3</span>
+      <span>Appuyez sur <strong>Ajouter</strong> pour installer l’application.</span>
+    </div>
+    <div class="mc-install-note">L’application sera accessible directement depuis l’écran d’accueil de votre iPhone.</div>
+  </div>
+
+  <button type="button" id="mastercode-install-button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="3" width="16" height="18" rx="3"/>
+      <path d="M12 8v8M8.5 12.5 12 16l3.5-3.5"/>
+    </svg>
+    <span>INSTALLER L’APPLICATION</span>
+  </button>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  const root = document.getElementById('mastercode-install');
+  const button = document.getElementById('mastercode-install-button');
+  const panel = document.getElementById('mastercode-install-panel');
+  const close = document.getElementById('mastercode-install-close');
+
+  if(!root || !button || !panel) return;
+
+  const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  if(standalone) return;
+
+  const ua = navigator.userAgent || '';
+  const isIOS = /iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  let deferredPrompt = null;
+
+  if(isIOS){
+    root.hidden = false;
+  }
+
+  window.addEventListener('beforeinstallprompt', function(event){
+    event.preventDefault();
+    deferredPrompt = event;
+    root.hidden = false;
+    panel.hidden = true;
+  });
+
+  button.addEventListener('click', async function(){
+    if(deferredPrompt){
+      const promptEvent = deferredPrompt;
+      deferredPrompt = null;
+
+      try{
+        await promptEvent.prompt();
+        const result = await promptEvent.userChoice;
+
+        if(result && result.outcome === 'accepted'){
+          root.hidden = true;
+          panel.hidden = true;
+        }
+      }catch(error){
+        console.error('Installation PWA:', error);
+      }
+      return;
+    }
+
+    if(isIOS){
+      panel.hidden = !panel.hidden;
+    }
+  });
+
+  if(close){
+    close.addEventListener('click', function(){
+      panel.hidden = true;
+    });
+  }
+
+  window.addEventListener('appinstalled', function(){
+    root.hidden = true;
+    panel.hidden = true;
+    deferredPrompt = null;
+  });
+})();
+</script>
+    
+</body>
+</html>
