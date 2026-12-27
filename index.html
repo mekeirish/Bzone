@@ -236,13 +236,16 @@ main {
 
 .projet-actions {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   padding: 2px 16px 16px;
 }
 .projet-actions .bouton {
   padding: 0 4px;
   font-size: 0.9rem;
+}
+.projet-actions .bouton-principal {
+  grid-column: span 2;
 }
 .projet-alerte {
   display: block;
@@ -543,6 +546,44 @@ main {
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
+.ligne-detail {
+  display: block;
+  color: var(--texte-2);
+  font-size: 0.82rem;
+}
+.saisie {
+  display: block;
+  width: 100%;
+  min-height: 110px;
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1px solid var(--trait);
+  border-radius: 12px;
+  background: var(--fond);
+  color: var(--texte);
+  font: inherit;
+  resize: vertical;
+}
+.puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.puce {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--trait);
+  border-radius: 21px;
+  color: var(--texte-2);
+  font-size: 0.9rem;
+}
+
+.puce[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  color: var(--texte);
+}
 
 @media (min-width: 720px) {
   .voile {
@@ -604,10 +645,10 @@ main {
       <span class="outil-icone">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>
       </span>
-      <span>
-        <span class="outil-nom">Firebase</span>
-        <span class="outil-info">Mes projets et leurs rules</span>
-      </span>
+<span>
+  <span class="outil-nom">Mes apps</span>
+  <span class="outil-info">Code, rules et données, prêts pour l’IA</span>
+</span>
     </button>
     <p id="compte" class="compte" hidden></p>
   </section>
@@ -684,6 +725,8 @@ const PERMISSIONS = [
 
 const CLE_EMAIL = 'bzone_email';
 const CLE_SAUVEGARDES = 'bzone_sauvegardes';
+// Projet Firebase qui garde l'historique des rules Realtime Database.
+const PROJET_BZONE = 'bzone-519018';
 const API_RULES = 'https://firebaserules.googleapis.com/v1/';
 
 const $ = (id) => document.getElementById(id);
@@ -696,7 +739,14 @@ const etat = {
   modale: null,
   panneau: null,
   alertes: {},
-  brouillons: {}
+  brouillons: {},
+  apps: [],
+  depots: [],
+  liens: {},
+  services: {},
+  demandes: {},
+  jetonGithub: '',
+  avisGithub: ''
 };
 
 function echapper(texte) {
@@ -984,13 +1034,16 @@ async function chargerProjets() {
 
 try {
   await seConnecter();
-  afficherChargement(zone, 'Chargement de tes projets…');
-  etat.projets = await lireProjets();
+  afficherChargement(zone, 'Chargement de tes apps…');
+  const [projets] = await Promise.all([lireProjets(), chargerDepots()]);
+  etat.projets = projets;
   etat.projetOuvert = null;
   etat.alertes = {};
   $('recherche').value = '';
+  assemblerApps();
   afficherProjets();
   etat.projets.forEach(verifierProjet);
+  repererLiens();
 } catch (erreur) {
   afficherErreur(zone, erreur, chargerProjets);
 } finally {
@@ -999,36 +1052,43 @@ try {
 }
 
 function afficherProjets() {
-  const zone = $('etat-projets');
-  const filtre = $('recherche').value.trim().toLowerCase();
-  const visibles = etat.projets.filter((p) => (p.nom + ' ' + p.id).toLowerCase().includes(filtre));
+const zone = $('etat-projets');
+const filtre = $('recherche').value.trim().toLowerCase();
+const visibles = etat.apps.filter((a) => (a.nom + ' ' + a.detail).toLowerCase().includes(filtre));
 
-  $('recherche').hidden = etat.projets.length < 6;
-  zone.innerHTML = '';
+$('recherche').hidden = etat.apps.length < 6;
+zone.innerHTML = '';
 
-  if (!etat.projets.length) {
-    afficherMessage(zone, 'Aucun projet Firebase sur ce compte Google.');
-  } else if (!visibles.length) {
-    afficherMessage(zone, 'Aucun projet ne correspond à ta recherche.');
-  }
+if (!etat.apps.length) {
+  afficherMessage(zone, 'Aucune app trouvée pour le moment.');
+} else if (!visibles.length) {
+  afficherMessage(zone, 'Aucune app ne correspond à ta recherche.');
+}
+if (etat.avisGithub) {
+  zone.insertAdjacentHTML('afterbegin', `
+    <p class="aide">${echapper(etat.avisGithub)}</p>
+    <button id="btn-github" class="bouton bouton-principal" type="button">Connecter GitHub</button>
+    <p></p>`);
+  $('btn-github').addEventListener('click', ouvrirGithub);
+}
 
   $('liste-projets').innerHTML = visibles.map((p) => {
-    const ouvert = p.id === etat.projetOuvert;
+const ouvert = p.cle === etat.projetOuvert;
+const alerte = (p.projet && etat.alertes[p.projet.id]) || '';
 return `
   <li class="projet">
-    <button class="projet-tete" type="button" data-projet="${echapper(p.id)}" aria-expanded="${ouvert}">
+    <button class="projet-tete" type="button" data-projet="${echapper(p.cle)}" aria-expanded="${ouvert}">
       <span class="projet-textes">
         <span class="projet-nom">${echapper(p.nom)}</span>
-        <span class="projet-id">${echapper(p.id)}</span>
-        <span class="projet-alerte" data-alerte="${echapper(p.id)}" ${etat.alertes[p.id] ? '' : 'hidden'}>${echapper(etat.alertes[p.id] || '')}</span>
+        <span class="projet-id">${echapper(p.detail)}</span>
+        <span class="projet-alerte" data-alerte="${p.projet ? echapper(p.projet.id) : ''}" ${alerte ? '' : 'hidden'}>${echapper(alerte)}</span>
       </span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
     </button>
     <div class="projet-actions" ${ouvert ? '' : 'hidden'}>
-      <button class="bouton bouton-principal" type="button" data-rules="${echapper(p.id)}">Rules</button>
-      <button class="bouton" type="button" data-outil="config" data-id="${echapper(p.id)}">Config</button>
-      <button class="bouton" type="button" data-outil="donnees" data-id="${echapper(p.id)}">Données</button>
-      <button class="bouton" type="button" data-outil="console" data-id="${echapper(p.id)}">Console</button>
+      <button class="bouton bouton-principal" type="button" data-outil="demander" data-id="${echapper(p.cle)}">Demander à l’IA</button>
+      <button class="bouton" type="button" data-outil="coller" data-id="${echapper(p.cle)}">Coller la réponse</button>
+      <button class="bouton" type="button" data-outil="plus" data-id="${echapper(p.cle)}">Plus</button>
     </div>
   </li>`;
   }).join('');
@@ -1043,8 +1103,9 @@ if (boutonRules) {
 
 const boutonOutil = evenement.target.closest('[data-outil]');
 if (boutonOutil) {
-  const projet = etat.projets.find((p) => p.id === boutonOutil.dataset.id);
-  OUTILS[boutonOutil.dataset.outil](projet);
+  const app = etat.apps.find((a) => a.cle === boutonOutil.dataset.id);
+  etat.suite = null;
+  OUTILS[boutonOutil.dataset.outil](app);
   return;
 }
 
@@ -1069,14 +1130,19 @@ const SERVICES = {
 };
 
 function ouvrirRules(projetId) {
-  const projet = etat.projets.find((p) => p.id === projetId);
-  etat.modale = { projet, service: 'rtdb', texte: '', demande: 0, caches: {} };
-  $('modale-projet').textContent = projet.nom;
-  $('voile').hidden = false;
-  document.body.style.overflow = 'hidden';
+const projet = etat.projets.find((p) => p.id === projetId);
+if (etat.panneau) {
+  fermerPanneau();
+  history.replaceState({ vue: 'firebase', modale: true }, '');
+} else {
   history.pushState({ vue: 'firebase', modale: true }, '');
-  $('btn-fermer').focus();
-  choisirService('rtdb');
+}
+etat.modale = { projet, service: 'rtdb', texte: '', demande: 0, caches: {} };
+$('modale-projet').textContent = projet.nom;
+$('voile').hidden = false;
+document.body.style.overflow = 'hidden';
+$('btn-fermer').focus();
+choisirService('rtdb');
 }
 
 function fermerRules() {
@@ -1277,9 +1343,11 @@ function analyserRuleset(texte) {
 async function verifierProjet(projet) {
   let nombre = 0;
   let complet = true;
+  const presents = {};
   for (const [service, infos] of Object.entries(SERVICES)) {
     try {
       const bases = await infos.chercher(projet.id);
+      presents[service] = bases.length > 0;
       for (const base of bases) {
         nombre += analyserRules(service, await base.lire()).length;
       }
@@ -1287,6 +1355,7 @@ async function verifierProjet(projet) {
       complet = false;
     }
   }
+  etat.services[projet.id] = presents;
 
   let message = '';
   if (nombre) {
@@ -1359,12 +1428,14 @@ async function copierPourIA() {
 }
 // charger() renvoie le contenu HTML du panneau.
 function ouvrirPanneau(titre, sousTitre, charger, connexion = true) {
+  if (!etat.panneau) {
+    history.pushState({ vue: 'firebase', panneau: true }, '');
+  }
   etat.panneau = { charger, connexion };
   $('panneau-titre').textContent = titre;
   $('panneau-projet').textContent = sousTitre;
   $('panneau').hidden = false;
   document.body.style.overflow = 'hidden';
-  history.pushState({ vue: 'firebase', panneau: true }, '');
   $('btn-fermer-panneau').focus();
   remplirPanneau();
 }
@@ -1400,19 +1471,41 @@ function preparerPublication() {
     signaler($('btn-publier'), texte.trim() ? 'Aucun changement' : 'Les rules sont vides');
     return;
   }
+  confirmerRules(projet, service, texte, base);
+}
+// Sans base fournie (réponse de l'IA) : Bzone la cherche, et demande laquelle s'il y en a plusieurs.
+function confirmerRules(projet, service, texte, baseChoisie) {
+  ouvrirPanneau('Publier ces rules ?', `${projet.nom}, ${SERVICES[service].nom}`, async (panneau) => {
+    let base = baseChoisie;
+    if (!base) {
+      const bases = await SERVICES[service].chercher(projet.id);
+      if (!bases.length) {
+        return `<p class="aide">${SERVICES[service].nom} n’est pas encore activé dans ce projet. Active-le dans la console Firebase, puis recommence.</p>`;
+      }
+      if (bases.length > 1) {
+        panneau.choix = bases.map((b) => () => confirmerRules(projet, service, texte, b));
+        return '<p class="aide">Ce projet a plusieurs bases. Laquelle ?</p>' + bases.map((b, i) => {
+          return `<button class="ligne" type="button" data-action="choisir" data-index="${i}">${echapper(b.nom)}</button>`;
+        }).join('');
+      }
+      base = bases[0];
+    }
 
-  ouvrirPanneau('Publier ces rules ?', `${projet.nom}, ${SERVICES[service].nom}, ${base.nom}`, async (panneau) => {
     const enLigne = await base.lire();
+    if (enLigne.trim() === texte.trim()) {
+      return '<p class="aide">Ces rules sont déjà en ligne. Il n’y a rien à publier.</p>';
+    }
     panneau.publication = { projet, base, texte, enLigne };
     const alertes = analyserRules(service, texte);
-    if (enLigne !== base.texte) {
+    if (base.texte !== undefined && enLigne !== base.texte) {
       alertes.unshift('Les rules en ligne ont changé depuis que tu les as ouvertes. Publier remplacera cette version plus récente.');
     }
     return `
       ${alertes.length ? `<div class="alerte">${listeAlertes(alertes)}</div>` : ''}
-      <p class="aide">La nouvelle version s’applique tout de suite à ton application. L’ancienne reste disponible dans Historique.</p>
+      <p class="aide">Base : ${echapper(base.nom)}. La nouvelle version s’applique tout de suite à ton application. L’ancienne reste disponible dans Historique.</p>
       <button class="bouton bouton-principal" type="button" data-action="publier">Publier maintenant</button>
-      <button class="bouton" type="button" data-action="fermer">Revenir à la modification</button>`;
+      <button class="bouton" type="button" data-action="fermer">Annuler</button>
+      <pre>${colorer(texte)}</pre>`;
   });
 }
 async function publierRules() {
@@ -1423,17 +1516,27 @@ async function publierRules() {
   afficherChargement(zone, 'Publication…');
   try {
     await seConnecter();
+    let avertissement = '';
     if (base.adresse) {
       sauvegarderVersion(base.cle, enLigne);
+      try {
+        await synchroniserHistorique(base.cle);
+      } catch (erreur) {
+        avertissement = 'L’ancienne version est gardée sur ce téléphone seulement. ' + erreur.message;
+      }
     }
     await base.publier(texte);
     base.texte = texte;
     delete etat.brouillons[base.cle];
-    afficherCode(texte);
+    if (etat.modale) {
+      afficherCode(texte);
+    }
     verifierProjet(projet);
+    $('panneau-titre').textContent = 'Rules publiées';
     zone.innerHTML = `
-      <p class="aide">Rules publiées. Firebase peut mettre environ une minute à les appliquer partout.</p>
-      <button class="bouton bouton-principal" type="button" data-action="fermer">Terminé</button>`;
+      ${avertissement ? `<div class="alerte">${listeAlertes([avertissement])}</div>` : ''}
+      <p class="aide">Firebase peut mettre environ une minute à les appliquer partout.</p>
+      <button class="bouton bouton-principal" type="button" data-action="terminer">Terminé</button>`;
   } catch (erreur) {
     afficherErreur(zone, erreur, publierRules);
   } finally {
@@ -1462,30 +1565,593 @@ function sauvegarderVersion(cle, texte) {
     throw new Error('Sauvegarde de l’ancienne version impossible sur ce téléphone. Rien n’a été publié.');
   }
 }
+// Envoie les versions du téléphone dans la base Bzone, puis renvoie tout l'historique en ligne.
+async function synchroniserHistorique(cle) {
+  const dossier = cle.replace(/^https?:\/\//, '').replace(/[^\w-]/g, '_');
+  const adresse = `${await adresseBzone()}/bzone/historique/${dossier}.json`;
+  const locales = lireSauvegardes()[cle] || [];
+  if (locales.length) {
+    const envoi = {};
+    locales.forEach((v) => {
+      envoi[v.date.replace(/\D/g, '')] = v;
+    });
+    await appelRtdb(adresse, { method: 'PATCH', body: JSON.stringify(envoi) });
+  }
+  return Object.values(JSON.parse(await appelRtdb(adresse)) || {});
+}
+async function adresseBzone() {
+  if (!etat.baseBzone) {
+    const bases = await basesRtdb(PROJET_BZONE);
+    if (!bases.length) {
+      throw new Error('La Realtime Database du projet Bzone n’est pas encore créée.');
+    }
+    etat.baseBzone = bases[0].adresse;
+  }
+  return etat.baseBzone;
+}
+async function lireBzone(chemin) {
+  return JSON.parse(await appelRtdb(`${await adresseBzone()}/bzone/${chemin}.json`));
+}
+async function ecrireBzone(chemin, valeur, method = 'PUT') {
+  await appelRtdb(`${await adresseBzone()}/bzone/${chemin}.json`, { method, body: JSON.stringify(valeur) });
+}
+async function appelGithub(chemin, options = {}, format = 'application/vnd.github+json') {
+  const reponse = await fetch('https://api.github.com' + chemin, {
+    ...options,
+    cache: 'no-store',
+    headers: { Accept: format, Authorization: 'Bearer ' + etat.jetonGithub }
+  }).catch(() => {
+    throw new Error('Impossible de joindre GitHub. Vérifie ta connexion internet.');
+  });
+  if (reponse.ok) {
+    return format.includes('raw') ? reponse.text() : reponse.json();
+  }
+
+  const messages = {
+    401: 'Le token GitHub est expiré ou refusé.',
+    403: 'GitHub refuse cette action. Le token doit avoir l’accès « Contents : Read and write ».',
+    404: 'Introuvable sur GitHub, ou non autorisé par le token.',
+    409: 'Le code a changé sur GitHub entre-temps. Recommence pour partir de la dernière version.'
+  };
+  const erreur = new Error(messages[reponse.status] || `Erreur GitHub ${reponse.status}.`);
+  erreur.statut = reponse.status;
+  throw erreur;
+}
+// Une erreur GitHub ne bloque pas les projets Firebase : elle devient un avis en haut de la liste.
+async function chargerDepots() {
+  etat.avisGithub = '';
+  etat.depots = [];
+  try {
+    if (!etat.jetonGithub) {
+      etat.jetonGithub = await lireBzone('reglages/github') || '';
+    }
+    if (!etat.jetonGithub) {
+      etat.avisGithub = 'Connecte GitHub pour retrouver le code de toutes tes apps ici.';
+      return;
+    }
+    etat.liens = await lireBzone('liens') || {};
+    let page = 1;
+    let lot = [];
+    do {
+      lot = await appelGithub(`/user/repos?affiliation=owner&sort=pushed&per_page=100&page=${page}`);
+      etat.depots.push(...lot.filter((d) => !d.fork && !d.archived));
+      page += 1;
+    } while (lot.length === 100);
+  } catch (erreur) {
+    etat.avisGithub = erreur.message;
+  }
+}
+function ouvrirGithub() {
+  const lien = 'https://github.com/settings/personal-access-tokens/new?name=Bzone&description=Bzone&contents=write&expires_in=90';
+  ouvrirPanneau('Connecter GitHub', 'À faire une seule fois', () => `
+    <p class="aide">1. Ouvre GitHub avec le bouton ci-dessous : le nom et l’autorisation sont déjà remplis.</p>
+    <a class="ligne" href="${lien}" target="_blank" rel="noopener">Créer le token</a>
+    <p class="aide">2. Dans « Repository access », choisis « All repositories », puis « Generate token ».</p>
+    <p class="aide">3. Copie le token et colle-le ici. Il est gardé dans ta base Bzone, lisible avec ton seul compte Google.</p>
+    <input id="jeton-github" class="recherche" type="password" placeholder="github_pat_…" aria-label="Token GitHub" autocomplete="off">
+    <button class="bouton bouton-principal" type="button" data-action="connecter-github">Connecter</button>`);
+}
+async function connecterGithub(bouton) {
+  const ancien = etat.jetonGithub;
+  const jeton = $('jeton-github').value.trim();
+  if (!jeton) {
+    signaler(bouton, 'Colle d’abord le token');
+    return;
+  }
+  const zone = $('panneau-corps');
+  afficherChargement(zone, 'Vérification du token…');
+  try {
+    await seConnecter();
+    const adresse = await adresseBzone();
+    if (analyserRules('rtdb', await lireRulesRtdb(adresse)).length) {
+      throw new Error('Ta base Bzone n’est pas verrouillée, le token y serait visible. Publie d’abord le modèle « Tout fermé » dans ses rules.');
+    }
+    etat.jetonGithub = jeton;
+    await appelGithub('/user');
+    await ecrireBzone('reglages/github', jeton);
+    history.back();
+    chargerProjets();
+  } catch (erreur) {
+    etat.jetonGithub = ancien;
+    afficherErreur(zone, erreur, remplirPanneau);
+  }
+}
+// Une app = un dépôt GitHub, son projet Firebase, ou les deux.
+function assemblerApps() {
+  const relies = new Set();
+  const apps = etat.depots.map((depot) => {
+    const lien = etat.liens[cleDepot(depot)];
+    const projet = lien && etat.projets.find((p) => p.id === lien.projet);
+    if (projet) {
+      relies.add(projet.id);
+    }
+    return {
+      cle: 'depot:' + depot.name,
+      nom: depot.name,
+      detail: projet ? 'GitHub + Firebase ' + projet.id : 'GitHub',
+      depot,
+      projet
+    };
+  });
+  const seuls = etat.projets.filter((p) => !relies.has(p.id)).map((projet) => ({
+    cle: 'projet:' + projet.id,
+    nom: projet.nom,
+    detail: 'Firebase ' + projet.id,
+    projet
+  }));
+  etat.apps = [...apps.filter((a) => a.projet), ...seuls, ...apps.filter((a) => !a.projet)];
+}
+function cleDepot(depot) {
+  return depot.name.replace(/[.#$[\]/]/g, '_');
+}
+// Lit le code des dépôts modifiés depuis la dernière fois pour trouver leur projet Firebase.
+async function repererLiens() {
+  const depots = etat.depots;
+  const file = depots.filter((d) => (etat.liens[cleDepot(d)] || {}).version !== d.pushed_at);
+  const nouveaux = {};
+  const travailler = async () => {
+    while (file.length && etat.depots === depots) {
+      const depot = file.shift();
+      try {
+        const code = await appelGithub(`/repos/${depot.full_name}/contents/index.html`, {}, 'application/vnd.github.raw+json');
+        nouveaux[cleDepot(depot)] = { version: depot.pushed_at, projet: projetDansCode(code) };
+      } catch (erreur) {
+        if (erreur.statut === 404) {
+          nouveaux[cleDepot(depot)] = { version: depot.pushed_at, projet: '' };
+        }
+      }
+    }
+  };
+  await Promise.all([travailler(), travailler(), travailler(), travailler()]);
+  if (etat.depots !== depots || !Object.keys(nouveaux).length) {
+    return;
+  }
+
+  Object.assign(etat.liens, nouveaux);
+  assemblerApps();
+  afficherProjets();
+  try {
+    await ecrireBzone('liens', nouveaux, 'PATCH');
+  } catch (e) {
+    // Les liens seront simplement recherchés à nouveau la prochaine fois.
+  }
+}
+function projetDansCode(code) {
+  const ids = [
+    ...[...code.matchAll(/projectId["']?\s*[:=]\s*["'`]([\w-]+)["'`]/g)].map((t) => t[1]),
+    ...[...code.matchAll(/https:\/\/([\w-]+?)(?:-default-rtdb)?\.(?:[\w-]+\.)?(?:firebaseio\.com|firebasedatabase\.app)/g)].map((t) => t[1])
+  ];
+  return ids.find((id) => etat.projets.some((p) => p.id === id)) || '';
+}
+async function lireCode(depot, version = '') {
+  const suite = version ? `?ref=${version}` : '';
+  const fichier = await appelGithub(`/repos/${depot.full_name}/contents/index.html${suite}`);
+  const texte = await appelGithub(`/repos/${depot.full_name}/git/blobs/${fichier.sha}`, {}, 'application/vnd.github.raw+json');
+  return { sha: fichier.sha, texte };
+}
+function enBase64(texte) {
+  const octets = new TextEncoder().encode(texte);
+  let binaire = '';
+  for (let i = 0; i < octets.length; i += 8192) {
+    binaire += String.fromCharCode(...octets.subarray(i, i + 8192));
+  }
+  return btoa(binaire);
+}
+// Ce que Bzone sait joindre à une demande. Le nom technique (cle) est aussi celui que l'IA utilise.
+const ELEMENTS = [
+  { cle: 'code', nom: 'Code', source: 'depot', lire: async (app) => (await lireCode(app.depot)).texte },
+  { cle: 'rules-rtdb', nom: 'Rules Realtime', source: 'projet', service: 'rtdb', lire: (app) => lireRulesPourIA(app, 'rtdb') },
+  { cle: 'rules-firestore', nom: 'Rules Firestore', source: 'projet', service: 'firestore', lire: (app) => lireRulesPourIA(app, 'firestore') },
+  { cle: 'rules-storage', nom: 'Rules Storage', source: 'projet', service: 'storage', lire: (app) => lireRulesPourIA(app, 'storage') },
+  { cle: 'structure', nom: 'Structure de la base', source: 'projet', service: 'rtdb', lire: lireStructure },
+  { cle: 'config', nom: 'Config Firebase', source: 'projet', lire: async (app) => (await lireConfigs(app.projet)).map((c) => c.texte).join('\n\n') }
+];
+function elementsPossibles(app) {
+  const presents = (app.projet && etat.services[app.projet.id]) || {};
+  return ELEMENTS.filter((e) => app[e.source] && !(e.service && presents[e.service] === false));
+}
+// Devine quoi joindre d'après la demande.
+function elementsUtiles(app, demande) {
+  const texte = demande.toLowerCase();
+  const visuel = /couleur|design|style|police|taille|logo|animation|affichage|marge|titre|icône|thème/.test(texte);
+  const donnees = /rule|règle|sécuri|permission|refus|accès|autoris|admin|employé|utilisateur|connexion|connecter|compte|modifi|enregistr|sauvegard|supprim|ajout|base|donnée|firebase|firestore|synchro/.test(texte);
+  const fichiers = /photo|image|fichier|storage|upload|télévers/.test(texte);
+  const config = /config|api ?key|clé|nouveau client|changer (de |le |la )?(client|firebase|projet)/.test(texte);
+
+  return elementsPossibles(app).filter((e) => {
+    if (e.cle === 'code') return true;
+    if (e.cle === 'config') return config;
+    if (e.cle === 'rules-storage') return fichiers;
+    if (e.cle === 'structure') return donnees;
+    return donnees || !visuel;
+  }).map((e) => e.cle);
+}
+async function lireRulesPourIA(app, service) {
+  const bases = await SERVICES[service].chercher(app.projet.id);
+  const textes = await Promise.all(bases.map((b) => b.lire()));
+  return bases.length > 1 ? textes.map((t, i) => `// Base : ${bases[i].nom}\n${t}`).join('\n\n') : textes.join('');
+}
+// Noms des champs seulement. Les identifiants sont remplacés par <id> et aucune valeur n'est transmise.
+async function lireStructure(app) {
+  const [base] = await basesRtdb(app.projet.id);
+  if (!base) {
+    return '';
+  }
+  let restant = 80;
+  const estId = (cle) => !/^[a-zA-Z_][a-zA-Z_-]{0,30}\d{0,2}$/.test(cle) || /^[a-zA-Z\d]{20,}$/.test(cle);
+  const decrire = async (chemin, profondeur) => {
+    if (!profondeur || restant <= 0) {
+      return '…';
+    }
+    restant -= 1;
+    const adresse = `${base.adresse}/${chemin.map(encodeURIComponent).join('/')}.json?shallow=true`;
+    const valeur = JSON.parse(await appelRtdb(adresse));
+    if (!valeur || typeof valeur !== 'object') {
+      return valeur === null ? 'vide' : typeof valeur;
+    }
+    const cles = Object.keys(valeur);
+    if (chemin.length && (cles.length > 40 || cles.some(estId))) {
+      return { '<id>': await decrire([...chemin, cles[0]], profondeur - 1) };
+    }
+    const enfants = await Promise.all(cles.slice(0, 40).map((cle) => decrire([...chemin, cle], profondeur - 1)));
+    return Object.fromEntries(enfants.map((enfant, i) => [estId(cles[i]) ? '<id>' : cles[i], enfant]));
+  };
+  return JSON.stringify(await decrire([], 5), null, 2);
+}
+function ouvrirDemande(app) {
+  ouvrirPanneau('Demander à l’IA', app.nom, (panneau) => {
+    panneau.app = app;
+    panneau.manuel = {};
+    const demande = etat.demandes[app.cle] || '';
+    const puces = elementsPossibles(app).map((e) => {
+      return `<button class="puce" type="button" data-action="puce" data-cle="${e.cle}" aria-pressed="false">${e.nom}</button>`;
+    }).join('');
+    setTimeout(actualiserPuces);
+    return `
+      <textarea id="demande" class="saisie" placeholder="Écris ou dicte ce que tu veux" aria-label="Ta demande">${echapper(demande)}</textarea>
+      <p class="aide">Bzone joint ce qui est utile. Touche un élément pour l’ajouter ou le retirer.</p>
+      <div class="puces">${puces}</div>
+      <button class="bouton bouton-principal" type="button" data-action="copier-demande">Copier le prompt</button>`;
+  }, false);
+}
+function actualiserPuces() {
+  const champ = $('demande');
+  const panneau = etat.panneau;
+  if (!champ || !panneau || !panneau.app) {
+    return;
+  }
+  etat.demandes[panneau.app.cle] = champ.value;
+  const utiles = elementsUtiles(panneau.app, champ.value);
+  document.querySelectorAll('.puce').forEach((puce) => {
+    const choix = panneau.manuel[puce.dataset.cle];
+    puce.setAttribute('aria-pressed', String(choix === undefined ? utiles.includes(puce.dataset.cle) : choix));
+  });
+}
+function copierDemande(bouton) {
+  const { app } = etat.panneau;
+  const demande = $('demande').value.trim();
+  if (!demande) {
+    signaler(bouton, 'Écris d’abord ta demande');
+    return;
+  }
+  const cles = [...document.querySelectorAll('.puce[aria-pressed="true"]')].map((p) => p.dataset.cle);
+  preparerPrompt(app, cles, demande);
+}
+// Sans demande : complément envoyé quand l'IA a demandé un élément manquant.
+function preparerPrompt(app, cles, demande) {
+  ouvrirPanneau('Prompt', app.nom, async (panneau) => {
+    const elements = elementsPossibles(app).filter((e) => cles.includes(e.cle));
+    const contenus = await Promise.all(elements.map((e) => e.lire(app)));
+    const cloture = '`'.repeat(4);
+    const sections = elements.map((e, i) => {
+      const contenu = contenus[i] ? `${cloture}\n${contenus[i]}\n${cloture}` : 'Absent dans ce projet.';
+      return `### ${e.nom} (${e.cle})\n\n${contenu}`;
+    });
+    const prompt = composerPrompt(app, demande, sections);
+    panneau.textes = [prompt];
+    const copie = await copierTexte(prompt);
+    return `
+      <p class="aide">${copie ? 'Prompt copié. Colle-le dans ton IA.' : 'Le prompt est prêt. Touche le bouton pour le copier.'}
+        Ensuite, copie toute sa réponse et reviens ici avec « Coller la réponse ».</p>
+      <p class="aide">Joint : ${echapper(elements.map((e) => e.nom).join(', ') || 'rien')}. ${prompt.length.toLocaleString('fr-FR')} caractères.</p>
+      <button class="bouton ${copie ? '' : 'bouton-principal'}" type="button" data-action="copier-config" data-index="0">Copier le prompt</button>
+      <button class="bouton ${copie ? 'bouton-principal' : ''}" type="button" data-action="coller-ici">Coller la réponse</button>`;
+  });
+  etat.panneau.app = app;
+}
+function composerPrompt(app, demande, sections) {
+  const joints = '## Éléments joints\n\n' + (sections.join('\n\n') || 'Aucun.');
+  if (!demande) {
+    return `PROMPT BZONE, application « ${app.nom} » : voici les éléments que tu as demandés. Réponds dans le même format que prévu.\n\n${joints}`;
+  }
+  const format = [
+    '## Comment me répondre',
+    'Je ne code pas à la main. Commence par une explication courte en français simple, puis donne les changements. Mon outil lit ta réponse automatiquement, donc respecte ce format :',
+    `- S'il te manque un élément, n'invente rien. Écris seulement une ligne BZONE_BESOIN suivie de deux-points et des noms séparés par des virgules, puis attends. Noms possibles : ${elementsPossibles(app).map((e) => e.cle).join(', ')}.`,
+    '- Ne change que ce que je demande.',
+    '- Pour des rules, donne le fichier complet dans un bloc de code, un bloc par service.',
+    '- Pour le code, ne renvoie jamais le fichier complet. Donne seulement les passages modifiés, tous dans un même bloc de code, chacun sous cette forme :',
+    '<<<<<<< CHERCHER\n(lignes actuelles, copiées à l’identique, assez longues pour être uniques dans le fichier)\n=======\n(nouvelles lignes)\n>>>>>>> REMPLACER'
+  ].join('\n');
+  return `PROMPT BZONE, application « ${app.nom} »\n\n## Ma demande\n\n${demande}\n\n${joints}\n\n${format}`;
+}
+// Lit le presse-papiers tout de suite. Si le téléphone refuse, un champ permet de coller à la main.
+async function ouvrirReponse(app) {
+  let texte = '';
+  try {
+    texte = await navigator.clipboard.readText();
+  } catch (e) {
+    texte = '';
+  }
+  const reponse = analyserReponse(texte);
+  if (reponse.reconnue) {
+    traiterReponse(app, reponse);
+    return;
+  }
+
+  const aide = texte.startsWith('PROMPT BZONE')
+    ? 'Tu as encore ton prompt en mémoire. Copie la réponse de l’IA, puis colle-la ici.'
+    : 'Colle ici toute la réponse de l’IA.';
+  ouvrirPanneau('Coller la réponse', app.nom, (panneau) => {
+    panneau.app = app;
+    return `
+      <p class="aide">${aide}</p>
+      <textarea id="reponse" class="saisie" placeholder="Réponse de l’IA" aria-label="Réponse de l’IA"></textarea>
+      <button class="bouton bouton-principal" type="button" data-action="lire-reponse">Continuer</button>`;
+  }, false);
+}
+function analyserReponse(texte) {
+  const reponse = { besoins: [], modifs: [], html: '', rules: {} };
+  if (texte.startsWith('PROMPT BZONE')) {
+    return reponse;
+  }
+  let reste = texte.replace(/\r\n/g, '\n');
+  const besoin = reste.match(/BZONE_BESOIN\W*:\s*([^\n]+)/);
+  if (besoin) {
+    reponse.besoins = ELEMENTS.map((e) => e.cle).filter((cle) => besoin[1].split(/[\s,;`*.]+/).includes(cle));
+  }
+
+  reste = reste.replace(/<{5,} ?CHERCHER\n([\s\S]*?)\n={5,}\n([\s\S]*?)\n?>{5,} ?REMPLACER/g, (tout, chercher, remplacer) => {
+    reponse.modifs.push({ chercher, remplacer });
+    return '';
+  });
+
+  const blocs = [...reste.matchAll(/^(`{3,})[^\n]*\n([\s\S]*?)\n\1/gm)].map((t) => t[2]);
+  (blocs.length ? blocs : [reste]).forEach((bloc) => {
+    const html = bloc.search(/<!doctype html/i);
+    if (html >= 0 && /<\/html>/i.test(bloc)) {
+      reponse.html = bloc.slice(html, bloc.toLowerCase().lastIndexOf('</html>') + 7) + '\n';
+    } else if (/service\s+(cloud\.firestore|firebase\.storage)/.test(bloc)) {
+      const service = /service\s+cloud\.firestore/.test(bloc) ? 'firestore' : 'storage';
+      const debut = bloc.search(/rules_version|service\s+(cloud|firebase)\./);
+      reponse.rules[service] = bloc.slice(debut, bloc.lastIndexOf('}') + 1);
+    } else if (/^\s*"rules"\s*:|\{\s*"rules"\s*:/m.test(bloc)) {
+      reponse.rules.rtdb = bloc.slice(bloc.indexOf('{'), bloc.lastIndexOf('}') + 1);
+    }
+  });
+  reponse.reconnue = Boolean(reponse.besoins.length || reponse.modifs.length || reponse.html || Object.keys(reponse.rules).length);
+  return reponse;
+}
+function traiterReponse(app, reponse) {
+  const actions = [];
+  if (reponse.modifs.length || reponse.html) {
+    actions.push(['Code de l’app', () => confirmerCode(app, reponse), app.depot]);
+  }
+  Object.entries(reponse.rules).forEach(([service, texte]) => {
+    actions.push(['Rules ' + SERVICES[service].nom, () => confirmerRules(app.projet, service, texte), app.projet]);
+  });
+
+  if (!actions.length) {
+    preparerPrompt(app, reponse.besoins);
+    return;
+  }
+  if (actions.length === 1 && actions[0][2]) {
+    actions[0][1]();
+    return;
+  }
+  ouvrirPanneau('Réponse reçue', app.nom, (panneau) => {
+    panneau.app = app;
+    panneau.choix = actions.map((a) => a[1]);
+    etat.suite = actions.length > 1 ? () => traiterReponse(app, reponse) : null;
+    return '<p class="aide">Touche un élément pour le vérifier et le publier.</p>' + actions.map(([nom, , possible], i) => {
+      return possible
+        ? `<button class="ligne" type="button" data-action="choisir" data-index="${i}">${nom}</button>`
+        : `<p class="aide">${nom} : impossible, cette app n’est pas reliée à ${nom.startsWith('Rules') ? 'un projet Firebase' : 'un dépôt GitHub'}.</p>`;
+    }).join('');
+  }, false);
+}
+function appliquerModifs(texte, modifs) {
+  const erreurs = [];
+  modifs.forEach(({ chercher, remplacer }, i) => {
+    const position = chercher.trim() ? texte.indexOf(chercher) : -1;
+    if (position < 0) {
+      erreurs.push(`Passage ${i + 1} introuvable dans le code actuel :\n${chercher}`);
+    } else if (texte.indexOf(chercher, position + 1) >= 0) {
+      erreurs.push(`Passage ${i + 1} présent plusieurs fois, il faut plus de lignes pour le distinguer :\n${chercher}`);
+    } else {
+      texte = texte.slice(0, position) + remplacer + texte.slice(position + chercher.length);
+    }
+  });
+  return { texte, erreurs };
+}
+// Vérifie la syntaxe des scripts sans les exécuter.
+function erreurDeScript(html) {
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  for (const script of page.querySelectorAll('script:not([src])')) {
+    if (!script.type || script.type === 'text/javascript') {
+      try {
+        new Function(script.textContent);
+      } catch (erreur) {
+        return erreur.message;
+      }
+    }
+  }
+  return '';
+}
+function confirmerCode(app, { modifs = [], html = '' }, message = '') {
+  ouvrirPanneau('Publier ce code ?', app.nom, async (panneau) => {
+    panneau.app = app;
+    const actuel = await lireCode(app.depot);
+    const resultat = html
+      ? { texte: html, erreurs: [] }
+      : appliquerModifs(actuel.texte.replace(/\r\n/g, '\n'), modifs);
+
+    const scriptCasse = resultat.erreurs.length ? '' : erreurDeScript(resultat.texte);
+    if (scriptCasse && !erreurDeScript(actuel.texte)) {
+      resultat.erreurs.push(`Le code obtenu contient une erreur JavaScript : ${scriptCasse}`);
+    }
+    if (resultat.erreurs.length) {
+      panneau.textes = [
+        'PROMPT BZONE : tes changements n’ont pas pu être appliqués, et rien n’a été modifié. Corrige et redonne tous les passages dans le même format.\n\n'
+        + resultat.erreurs.join('\n\n')
+      ];
+      return `
+        <div class="alerte">${listeAlertes(resultat.erreurs.map((e) => e.split('\n')[0]))}</div>
+        <p class="aide">Rien n’a été publié. Copie ce message pour que l’IA corrige sa réponse.</p>
+        <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier pour l’IA</button>`;
+    }
+    if (resultat.texte === actuel.texte) {
+      return '<p class="aide">Ce code est déjà en ligne. Il n’y a rien à publier.</p>';
+    }
+
+    panneau.code = { depot: app.depot, sha: actuel.sha, texte: resultat.texte, message: message || etat.demandes[app.cle] || 'mise à jour' };
+    const lignes = resultat.texte.split('\n').length;
+    const ecart = lignes - actuel.texte.split('\n').length;
+    const resume = html ? 'Fichier complet' : (modifs.length > 1 ? `${modifs.length} passages modifiés` : '1 passage modifié');
+    return `
+      <p class="aide">${resume}. Le fichier passe à ${lignes} lignes (${ecart >= 0 ? '+' : ''}${ecart}). L’ancienne version reste dans Plus, Historique du code.</p>
+      <button class="bouton bouton-principal" type="button" data-action="publier-code">Publier maintenant</button>
+      <button class="bouton" type="button" data-action="fermer">Annuler</button>
+      ${modifs.map((m) => `<h3>Nouveau passage</h3><pre>${echapper(m.remplacer || '(supprimé)')}</pre>`).join('')}`;
+  });
+}
+async function publierCode() {
+  const panneau = etat.panneau;
+  const { depot, sha, texte, message } = panneau.code;
+  const zone = $('panneau-corps');
+  panneau.occupe = true;
+  afficherChargement(zone, 'Publication…');
+  try {
+    await appelGithub(`/repos/${depot.full_name}/contents/index.html`, {
+      method: 'PUT',
+      body: JSON.stringify({ message: 'Bzone : ' + message.split('\n')[0].slice(0, 80), content: enBase64(texte), sha })
+    });
+    $('panneau-titre').textContent = 'Code publié';
+    zone.innerHTML = `
+      <p class="aide">GitHub met environ une minute à mettre l’app en ligne.</p>
+      <button class="bouton bouton-principal" type="button" data-action="terminer">Terminé</button>
+      ${depot.has_pages ? `<a class="ligne" href="${lienPwa(depot)}" target="_blank" rel="noopener">Ouvrir la PWA</a>` : ''}`;
+  } catch (erreur) {
+    afficherErreur(zone, erreur, remplirPanneau);
+  } finally {
+    panneau.occupe = false;
+  }
+}
+function lienPwa(depot) {
+  return `https://${depot.owner.login}.github.io/${encodeURIComponent(depot.name)}/`;
+}
+function ouvrirPlus(app) {
+  const bouton = (outil, nom) => `<button class="ligne" type="button" data-action="outil" data-outil="${outil}">${nom}</button>`;
+  const lien = (adresse, nom) => `<a class="ligne" href="${adresse}" target="_blank" rel="noopener">${nom}</a>`;
+  ouvrirPanneau('Plus', app.nom, (panneau) => {
+    panneau.app = app;
+    const lignes = [];
+    if (app.depot) {
+      if (app.depot.has_pages) {
+        lignes.push(lien(lienPwa(app.depot), 'Ouvrir la PWA'));
+      }
+      lignes.push(
+        '<button class="ligne" type="button" data-action="copier-code">Copier le code</button>',
+        bouton('versions', 'Historique du code'),
+        lien(app.depot.html_url, 'Voir sur GitHub')
+      );
+    }
+    if (app.projet) {
+      lignes.push(
+        bouton('rules', 'Rules'),
+        bouton('config', 'Config Firebase'),
+        bouton('donnees', 'Données'),
+        bouton('utilisateurs', 'Utilisateurs'),
+        bouton('console', 'Console Firebase')
+      );
+    }
+    return lignes.join('');
+  }, false);
+}
+function ouvrirVersions(app) {
+  ouvrirPanneau('Historique du code', app.nom, async (panneau) => {
+    const versions = await appelGithub(`/repos/${app.depot.full_name}/commits?path=index.html&per_page=30`);
+    panneau.choix = versions.map((v) => async () => {
+      afficherChargement($('panneau-corps'), 'Lecture de cette version…');
+      try {
+        const { texte } = await lireCode(app.depot, v.sha);
+        confirmerCode(app, { html: texte }, 'retour à la version du ' + dateLisible(v.commit.committer.date));
+      } catch (erreur) {
+        afficherErreur($('panneau-corps'), erreur, remplirPanneau);
+      }
+    });
+    return '<p class="aide">Touche une version pour la remettre en ligne. Une confirmation te sera demandée.</p>'
+      + versions.map((v, i) => `
+        <button class="ligne" type="button" data-action="choisir" data-index="${i}">
+          ${echapper(v.commit.message.split('\n')[0])}
+          <span class="ligne-detail">${echapper(dateLisible(v.commit.committer.date))}</span>
+        </button>`).join('');
+  }, false);
+}
 function ouvrirHistorique() {
   const { projet, service } = etat.modale;
   const base = baseActuelle();
   ouvrirPanneau('Historique', `${projet.nom}, ${SERVICES[service].nom}`, async (panneau) => {
+    let avertissement = '';
+    let versions = [];
     if (service === 'rtdb') {
-      panneau.versions = lireSauvegardes()[base.cle] || [];
+      try {
+        versions = await synchroniserHistorique(base.cle);
+      } catch (erreur) {
+        avertissement = 'Seules les versions de ce téléphone sont affichées. ' + erreur.message;
+        versions = lireSauvegardes()[base.cle] || [];
+      }
     } else {
       const rulesets = await appelListe(`${API_RULES}projects/${projet.id}/rulesets?pageSize=100`, 'rulesets');
-      panneau.versions = rulesets
+      versions = rulesets
         .filter((r) => r.metadata && (r.metadata.services || []).includes(SERVICES[service].ruleset))
-        .sort((a, b) => b.createTime.localeCompare(a.createTime))
-        .slice(0, 20)
         .map((r) => ({ date: r.createTime, ruleset: r.name }));
     }
+    panneau.versions = versions.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
 
+    const alerte = avertissement ? `<div class="alerte">${listeAlertes([avertissement])}</div>` : '';
     if (!panneau.versions.length) {
-      return '<p class="aide">Aucune ancienne version. Elles apparaîtront ici après ta première publication depuis Bzone.</p>';
+      return alerte + '<p class="aide">Aucune ancienne version. Elles apparaîtront ici après ta première publication depuis Bzone.</p>';
     }
-    return '<p class="aide">Touche une version pour l’ouvrir dans l’éditeur. Rien n’est publié sans ta confirmation.</p>'
+    return alerte
+      + '<p class="aide">Touche une version pour l’ouvrir dans l’éditeur. Rien n’est publié sans ta confirmation.</p>'
       + panneau.versions.map((v, i) => {
-        const date = new Date(v.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
-        return `<button class="ligne" type="button" data-action="restaurer" data-index="${i}">${echapper(date)}</button>`;
+        return `<button class="ligne" type="button" data-action="restaurer" data-index="${i}">${echapper(dateLisible(v.date))}</button>`;
       }).join('');
-  }, service !== 'rtdb');
+  });
+}
+function dateLisible(date) {
+  return new Date(date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 }
 async function restaurerVersion(bouton) {
   const panneau = etat.panneau;
@@ -1641,25 +2307,28 @@ function ouvrirModeles() {
 }
 function ouvrirConfig(projet) {
   ouvrirPanneau('Config', projet.nom, async (panneau) => {
-    const champs = ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
-    const api = 'https://firebase.googleapis.com/v1beta1/';
-    const apps = await appelListe(`${api}projects/${projet.id}/webApps?pageSize=100`, 'apps');
-    const configs = await Promise.all(apps.map((app) => appelGoogle(`${api}${app.name}/config`)));
-    panneau.textes = configs.map((config) => {
-      const lignes = champs.filter((c) => config[c]).map((c) => `  ${c}: ${JSON.stringify(config[c])}`);
-      return `const firebaseConfig = {\n${lignes.join(',\n')}\n};`;
-    });
-
-    if (!apps.length) {
+    const configs = await lireConfigs(projet);
+    panneau.textes = configs.map((c) => c.texte);
+    if (!configs.length) {
       return `
         <p class="aide">Ce projet n’a pas encore d’application web. Crée-la dans les paramètres Firebase, puis reviens ici.</p>
         <a class="ligne" href="${lienConsole(projet, 'settings/general')}" target="_blank" rel="noopener">Ouvrir les paramètres</a>`;
     }
-    return apps.map((app, i) => `
-      <h3>${echapper(app.displayName || 'Application web')}</h3>
-      <pre>${echapper(panneau.textes[i])}</pre>
+    return configs.map((c, i) => `
+      <h3>${echapper(c.nom)}</h3>
+      <pre>${echapper(c.texte)}</pre>
       <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="${i}">Copier la config</button>`).join('');
   });
+}
+async function lireConfigs(projet) {
+  const champs = ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
+  const api = 'https://firebase.googleapis.com/v1beta1/';
+  const apps = await appelListe(`${api}projects/${projet.id}/webApps?pageSize=100`, 'apps');
+  return Promise.all(apps.map(async (app) => {
+    const config = await appelGoogle(`${api}${app.name}/config`);
+    const lignes = champs.filter((c) => config[c]).map((c) => `  ${c}: ${JSON.stringify(config[c])}`);
+    return { nom: app.displayName || 'Application web', texte: `const firebaseConfig = {\n${lignes.join(',\n')}\n};` };
+  }));
 }
 function lienConsole(projet, page) {
   return `https://console.firebase.google.com/project/${encodeURIComponent(projet.id)}/${page}`;
@@ -1742,24 +2411,133 @@ async function exporterDonnees(bouton) {
     bouton.disabled = false;
   }
 }
+async function lireUtilisateurs(projetId) {
+  const utilisateurs = [];
+  let page = '';
+  do {
+    const suite = page ? `&nextPageToken=${encodeURIComponent(page)}` : '';
+    const url = `https://identitytoolkit.googleapis.com/v1/projects/${projetId}/accounts:batchGet?maxResults=500${suite}`;
+    let donnees;
+    try {
+      donnees = await appelGoogle(url);
+    } catch (erreur) {
+      // Le projet n'utilise pas Firebase Authentication.
+      if (erreur.message.includes('CONFIGURATION_NOT_FOUND')) {
+        return [];
+      }
+      throw erreur;
+    }
+    utilisateurs.push(...(donnees.users || []));
+    page = donnees.nextPageToken || '';
+  } while (page);
+  return utilisateurs.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+}
+function ouvrirUtilisateurs(projet) {
+  ouvrirPanneau('Utilisateurs', projet.nom, async (panneau) => {
+    panneau.utilisateurs = await lireUtilisateurs(projet.id);
+    const total = panneau.utilisateurs.length;
+    if (!total) {
+      return '<p class="aide">Aucun utilisateur inscrit avec Firebase Authentication dans ce projet.</p>';
+    }
+    return `
+      <p class="aide">${total > 1 ? `${total} comptes` : '1 compte'}. Touche un compte pour copier son UID.</p>
+      <input id="recherche-utilisateurs" class="recherche" type="search" placeholder="Rechercher un compte" aria-label="Rechercher un compte" autocomplete="off">
+      <div id="liste-utilisateurs">${listeUtilisateurs(panneau.utilisateurs, '')}</div>`;
+  });
+}
+function listeUtilisateurs(utilisateurs, recherche) {
+  const limite = 200;
+  const filtre = recherche.trim().toLowerCase();
+  const visibles = utilisateurs.filter((u) => {
+    return [u.email, u.phoneNumber, u.displayName, u.localId].join(' ').toLowerCase().includes(filtre);
+  });
+  if (!visibles.length) {
+    return '<p class="aide">Aucun compte ne correspond.</p>';
+  }
+
+  const lignes = visibles.slice(0, limite).map((u) => {
+    const nom = u.email || u.phoneNumber || u.displayName || 'Compte anonyme';
+    const dates = [
+      u.createdAt ? 'Inscrit le ' + dateLisible(Number(u.createdAt)) : '',
+      u.lastLoginAt ? 'Dernière connexion le ' + dateLisible(Number(u.lastLoginAt)) : ''
+    ].filter(Boolean);
+    return `
+      <button class="ligne" type="button" data-action="copier-uid" data-uid="${echapper(u.localId)}">
+        ${echapper(nom)}${u.disabled ? ' (désactivé)' : ''}
+        ${dates.map((d) => `<span class="ligne-detail">${echapper(d)}</span>`).join('')}
+        <span class="ligne-detail" data-libelle-uid>${echapper(u.localId)}</span>
+      </button>`;
+  }).join('');
+  const reste = visibles.length > limite
+    ? `<p class="aide">${limite} comptes affichés sur ${visibles.length}. Utilise la recherche.</p>`
+    : '';
+  return lignes + reste;
+}
+// Chaque outil reçoit l'app choisie.
 const OUTILS = {
-  config: ouvrirConfig,
-  donnees: ouvrirDonnees,
-  console: ouvrirConsole
+  demander: ouvrirDemande,
+  coller: ouvrirReponse,
+  plus: ouvrirPlus,
+  versions: ouvrirVersions,
+  rules: (app) => ouvrirRules(app.projet.id),
+  config: (app) => ouvrirConfig(app.projet),
+  donnees: (app) => ouvrirDonnees(app.projet),
+  utilisateurs: (app) => ouvrirUtilisateurs(app.projet),
+  console: (app) => ouvrirConsole(app.projet)
 };
 // Boutons affichés dans le panneau (attribut data-action).
 const ACTIONS = {
   fermer: () => history.back(),
+  terminer: () => {
+    const suite = etat.suite;
+    etat.suite = null;
+    if (suite) {
+      suite();
+    } else {
+      history.back();
+    }
+  },
   publier: publierRules,
+  'publier-code': publierCode,
   restaurer: restaurerVersion,
   exporter: exporterDonnees,
+  'connecter-github': connecterGithub,
+  outil: (bouton) => OUTILS[bouton.dataset.outil](etat.panneau.app),
+  choisir: (bouton) => etat.panneau.choix[Number(bouton.dataset.index)](),
+  puce: (bouton) => {
+    etat.panneau.manuel[bouton.dataset.cle] = bouton.getAttribute('aria-pressed') !== 'true';
+    actualiserPuces();
+  },
+  'copier-demande': copierDemande,
+  'coller-ici': () => ouvrirReponse(etat.panneau.app),
+  'lire-reponse': (bouton) => {
+    const reponse = analyserReponse($('reponse').value);
+    if (reponse.reconnue) {
+      traiterReponse(etat.panneau.app, reponse);
+    } else {
+      signaler(bouton, 'Aucun changement reconnu');
+    }
+  },
+  'copier-code': async (bouton) => {
+    signaler(bouton, 'Lecture…');
+    try {
+      const { texte } = await lireCode(etat.panneau.app.depot);
+      signaler(bouton, await copierTexte(texte) ? 'Code copié' : 'Copie refusée, réessaie');
+    } catch (erreur) {
+      signaler(bouton, erreur.message);
+    }
+  },
   modele: (bouton) => {
     ouvrirEditeur(MODELES[etat.modale.service][Number(bouton.dataset.index)].texte);
     history.back();
   },
   'copier-config': async (bouton) => {
     const texte = etat.panneau.textes[Number(bouton.dataset.index)];
-    signaler(bouton, await copierTexte(texte) ? 'Config copiée' : 'Échec');
+    signaler(bouton, await copierTexte(texte) ? 'Copié' : 'Échec');
+  },
+  'copier-uid': async (bouton) => {
+    const reussi = await copierTexte(bouton.dataset.uid);
+    signaler(bouton.querySelector('[data-libelle-uid]'), reussi ? 'UID copié' : 'Échec de la copie');
   },
   descendre: (bouton) => {
     etat.panneau.chemin.push(bouton.dataset.cle);
@@ -1772,12 +2550,12 @@ const ACTIONS = {
 };
 
 function montrerVue(vue) {
-  const firebase = vue === 'firebase';
-  $('vue-accueil').hidden = firebase;
-  $('vue-firebase').hidden = !firebase;
-  $('btn-retour').hidden = !firebase;
-  $('btn-actualiser').hidden = !firebase;
-  $('titre').textContent = firebase ? 'Firebase' : 'Bzone';
+const firebase = vue === 'firebase';
+$('vue-accueil').hidden = firebase;
+$('vue-firebase').hidden = !firebase;
+$('btn-retour').hidden = !firebase;
+$('btn-actualiser').hidden = !firebase;
+$('titre').textContent = firebase ? 'Mes apps' : 'Bzone';
 }
 
 // Le bouton retour du téléphone ferme la modale, puis revient à l'accueil.
@@ -1839,6 +2617,13 @@ $('choix-base').addEventListener('change', (evenement) => {
   const { service, caches } = etat.modale;
   caches[service].index = Number(evenement.target.value);
   choisirService(service);
+});
+$('panneau-corps').addEventListener('input', (evenement) => {
+  if (evenement.target.id === 'recherche-utilisateurs') {
+    $('liste-utilisateurs').innerHTML = listeUtilisateurs(etat.panneau.utilisateurs, evenement.target.value);
+  } else if (evenement.target.id === 'demande') {
+    actualiserPuces();
+  }
 });
 $('btn-modifier').addEventListener('click', () => ouvrirEditeur());
 $('btn-copier-ia').addEventListener('click', copierPourIA);
