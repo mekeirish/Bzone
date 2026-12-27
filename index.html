@@ -537,6 +537,29 @@ main {
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
+.controle {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--trait);
+}
+
+.controle p {
+  margin: 2px 0 0;
+  color: var(--texte-2);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.controle .controle-ok {
+  color: var(--succes);
+}
+
+.controle .controle-ko {
+  color: var(--erreur);
+}
+
+.controle a {
+  color: var(--accent);
+}
 .ligne-detail {
   display: block;
   color: var(--texte-2);
@@ -732,6 +755,12 @@ main {
   <span>
     <span class="outil-nom" id="reprendre-nom"></span>
     <span class="outil-info">Reprendre où tu en étais</span>
+  </span>
+</button>
+<button id="btn-verifier" class="outil" type="button">
+  <span>
+    <span class="outil-nom">Vérifier Bzone</span>
+    <span class="outil-info">Contrôle les connexions et les autorisations</span>
   </span>
 </button>
     <p id="compte" class="compte" hidden></p>
@@ -1245,6 +1274,7 @@ function afficherProjet() {
       <div class="groupe">
         ${rangee('utilisateurs', 'Utilisateurs', compteurs.comptes || 'Comptage…')}
         ${rangee('donnees', 'Données Realtime', compteurs.dossiers || 'Comptage…')}
+        ${rangee('journal', 'Journal', 'Ce que Bzone a changé, et retour en arrière')}
       </div>
     </div>
     <div>
@@ -1734,6 +1764,16 @@ async function publierRules() {
       }
     }
     await base.publier(texte);
+    try {
+      const service = base.adresse ? 'rtdb' : (base.cle.includes('/firebase.storage') ? 'storage' : 'firestore');
+      await ecrireJournal(projet, String(Date.now()), {
+        titre: `Rules ${SERVICES[service].nom} publiées`,
+        etapes: ['Base : ' + base.nom],
+        service
+      });
+    } catch (erreur) {
+      avertissement = avertissement || 'La publication est faite, mais elle n’a pas pu être notée dans le journal. ' + erreur.message;
+    }
     base.texte = texte;
     delete etat.brouillons[base.cle];
     if (etat.modale) {
@@ -2429,11 +2469,7 @@ async function lireFiche(projet, action, segments) {
 async function ecrireFiche(projet, action, segments, valeur) {
   const adresse = await adresseFiche(projet, action, segments);
   if (action.base === 'firestore') {
-    const masque = aplatir(valeur).map(([chemin]) => {
-      const champ = chemin.map((c) => (/^[a-zA-Z_]\w*$/.test(c) ? c : '`' + c + '`')).join('.');
-      return 'updateMask.fieldPaths=' + encodeURIComponent(champ);
-    });
-    await envoyerJson(`${adresse}?${masque.join('&')}`, { fields: versFirestore(valeur).mapValue.fields }, 'PATCH');
+    await envoyerJson(`${adresse}?${masqueFirestore(aplatir(valeur))}`, { fields: versFirestore(valeur).mapValue.fields }, 'PATCH');
     return;
   }
   if (valeur && typeof valeur === 'object' && !Array.isArray(valeur)) {
@@ -2488,7 +2524,7 @@ function confirmerPlan(app, plan, saisies) {
     for (const action of plan.actions) {
       apercus.push(await decrireAction(app.projet, action, contexte, visible));
     }
-    panneau.execution = { projet: app.projet, actions: plan.actions, contexte: { ...contexte, uid: undefined }, etape: 0 };
+    panneau.execution = { projet: app.projet, actions: plan.actions, contexte: { ...contexte, uid: undefined }, etape: 0, titre: plan.resume || 'Modification du compte', annulation: [] };
     return `
       ${apercus.join('')}
       <button class="bouton bouton-principal" type="button" data-action="executer-plan">Valider</button>
@@ -2560,6 +2596,8 @@ async function executerPlan() {
     await seConnecter();
     while (execution.etape < actions.length) {
       afficherChargement(zone, `Étape ${execution.etape + 1} sur ${actions.length}…`);
+      // Le journal est écrit avant la modification : s'il est inaccessible, rien n'est changé.
+      await noterEtape(execution);
       await executerAction(projet, actions[execution.etape], contexte);
       execution.etape += 1;
     }
@@ -2617,6 +2655,316 @@ async function executerAction(projet, action, contexte) {
     throw new Error(`${segments.join('/')} contient une fiche complète. Bzone ne l’efface pas.`);
   }
   await appelRtdb(await adresseFiche(projet, action, segments), { method: 'DELETE' });
+}
+async function noterEtape(execution) {
+  const { projet, actions, contexte, etape, annulation, titre } = execution;
+  if (annulation[etape] === undefined) {
+    annulation[etape] = await preparerAnnulation(projet, actions[etape], contexte);
+  }
+  execution.cleJournal = execution.cleJournal || String(Date.now());
+  await ecrireJournal(projet, execution.cleJournal, {
+    titre,
+    etapes: annulation.map((a) => a.texte),
+    annulation: JSON.stringify(annulation)
+  });
+}
+// Garde les valeurs d'avant. Les nouvelles valeurs, qui peuvent être secrètes, ne sont pas notées.
+async function preparerAnnulation(projet, action, contexte) {
+  if (action.type === 'utilisateur' || action.type === 'compte') {
+    const email = remplir(action.email, contexte);
+    const compte = await trouverCompte(projet, email);
+    if (!compte) {
+      return { type: 'aucune', texte: `Compte créé : ${email}` };
+    }
+    const change = action.attributs || typeof action.bloque === 'boolean';
+    return {
+      type: change ? 'compte' : 'aucune',
+      texte: change ? `Compte modifié : ${email}` : `Compte utilisé : ${email}`,
+      uid: compte.localId,
+      email,
+      bloque: Boolean(compte.disabled),
+      attributs: compte.customAttributes || '{}'
+    };
+  }
+
+  const segments = segmentsChemin(action, contexte);
+  const actuelle = await lireFiche(projet, action, segments);
+  const champs = action.type === 'retirer' ? [[[], null]] : aplatir(action.valeur);
+  const anciens = champs.map(([chemin]) => {
+    const valeur = chemin.reduce((o, cle) => (o && typeof o === 'object' ? o[cle] : undefined), actuelle);
+    return [chemin, valeur === undefined ? null : valeur];
+  });
+  const noms = champs.map(([chemin]) => chemin.join('/')).filter(Boolean).join(', ');
+  return {
+    type: 'fiche',
+    texte: `${action.type === 'retirer' ? 'Valeur retirée' : 'Fiche écrite'} : ${segments.join('/')}${noms ? ` (${noms})` : ''}`,
+    base: action.base === 'firestore' ? 'firestore' : 'rtdb',
+    segments,
+    anciens
+  };
+}
+async function ecrireJournal(projet, cle, entree) {
+  try {
+    await ecrireBzone(`journal/${projet.id}/${cle}`, { date: new Date(Number(cle)).toISOString(), ...entree });
+  } catch (erreur) {
+    if (erreur.connexion) {
+      throw erreur;
+    }
+    throw new Error('Journal inaccessible. ' + erreur.message);
+  }
+}
+function ouvrirJournal(app) {
+  ouvrirPanneau('Journal', app.nom, async (panneau) => {
+    const adresse = `${await adresseBzone()}/bzone/journal/${app.projet.id}.json?orderBy=%22%24key%22&limitToLast=50`;
+    const entrees = Object.entries(JSON.parse(await appelRtdb(adresse)) || {})
+      .map(([cle, entree]) => ({ cle, ...entree }))
+      .sort((a, b) => Number(b.cle) - Number(a.cle));
+    if (!entrees.length) {
+      return '<p class="aide">Rien pour le moment. Les prochains changements faits avec Bzone apparaîtront ici.</p>';
+    }
+    panneau.choix = entrees.map((entree) => () => ouvrirEntree(app, entree));
+    return entrees.map((entree, i) => `
+      <button class="ligne" type="button" data-action="choisir" data-index="${i}">
+        ${echapper(entree.titre)}${entree.annule ? ' (annulé)' : ''}
+        <span class="ligne-detail">${echapper(dateLisible(entree.date))}</span>
+      </button>`).join('');
+  });
+}
+function ouvrirEntree(app, entree) {
+  const operations = JSON.parse(entree.annulation || '[]').filter((a) => a.type !== 'aucune').reverse();
+  ouvrirPanneau(entree.titre, app.nom, async (panneau) => {
+    panneau.choix = [
+      () => ouvrirJournal(app),
+      () => {
+        // On ferme d'abord le panneau, pour que le bouton retour reste juste.
+        window.addEventListener('popstate', () => ouvrirRules(app.projet.id, entree.service), { once: true });
+        history.back();
+      },
+      () => annulerEntree(app, entree, operations)
+    ];
+    const retour = '<button class="bouton" type="button" data-action="choisir" data-index="0">Retour au journal</button>';
+    const resume = `
+      <p class="aide">${echapper(dateLisible(entree.date))}</p>
+      ${(entree.etapes || []).map((e) => `<p>${echapper(e)}</p>`).join('')}`;
+    if (entree.annule) {
+      return `${resume}<p class="aide">Annulé le ${echapper(dateLisible(entree.annule))}.</p>${retour}`;
+    }
+    if (entree.service) {
+      return `${resume}
+        <p class="aide">Pour revenir en arrière, ouvre ces rules, puis Historique.</p>
+        <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="1">Ouvrir ces rules</button>${retour}`;
+    }
+    if (!operations.length) {
+      return `${resume}<p class="aide">Il n’y a rien à remettre en place. Un compte créé peut être bloqué depuis Utilisateurs.</p>${retour}`;
+    }
+    const retours = [];
+    for (const operation of operations) {
+      retours.push(...await decrireAnnulation(app.projet, operation));
+    }
+    return `${resume}
+      <h3>Si tu annules</h3>
+      <div class="alerte">${listeAlertes(retours.length ? retours : ['Tout est déjà comme avant.'])}</div>
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="2">Annuler ce changement</button>${retour}`;
+  });
+}
+async function decrireAnnulation(projet, operation) {
+  if (operation.type === 'compte') {
+    return [`${operation.email} : compte ${operation.bloque ? 'bloqué' : 'actif'}, attributs ${operation.attributs}`];
+  }
+  const actuelle = await lireFiche(projet, operation, operation.segments);
+  return operation.anciens.map(([chemin, ancien]) => {
+    const valeur = chemin.reduce((o, cle) => (o && typeof o === 'object' ? o[cle] : undefined), actuelle);
+    const maintenant = valeur === undefined ? null : valeur;
+    if (JSON.stringify(maintenant) === JSON.stringify(ancien)) {
+      return '';
+    }
+    const nom = [...operation.segments, ...chemin].join('/');
+    if (ancien === null) {
+      return `${nom} sera retiré (valeur actuelle : ${JSON.stringify(maintenant)})`;
+    }
+    return `${nom} : ${JSON.stringify(maintenant)} redevient ${JSON.stringify(ancien)}`;
+  }).filter(Boolean);
+}
+async function annulerEntree(app, entree, operations) {
+  const panneau = etat.panneau;
+  const zone = $('panneau-corps');
+  panneau.occupe = true;
+  afficherChargement(zone, 'Retour en arrière…');
+  try {
+    await seConnecter();
+    for (const operation of operations) {
+      await remettre(app.projet, operation);
+    }
+    await ecrireBzone(`journal/${app.projet.id}/${entree.cle}/annule`, new Date().toISOString());
+    $('panneau-titre').textContent = 'Changement annulé';
+    zone.innerHTML = `
+      <p class="aide">Les valeurs d’avant sont de nouveau en place.</p>
+      <button class="bouton bouton-principal" type="button" data-action="fermer">Terminé</button>`;
+    compterContenu(app.projet);
+  } catch (erreur) {
+    // Remettre une valeur déjà remise ne change rien : on peut relancer sans risque.
+    afficherErreur(zone, erreur, () => annulerEntree(app, entree, operations));
+  } finally {
+    panneau.occupe = false;
+  }
+}
+async function remettre(projet, operation) {
+  if (operation.type === 'compte') {
+    await appelComptes(projet, ':update', {
+      localId: operation.uid,
+      disableUser: operation.bloque,
+      customAttributes: operation.attributs
+    });
+    return;
+  }
+
+  const adresse = await adresseFiche(projet, operation, operation.segments);
+  if (operation.base === 'firestore') {
+    const fiche = {};
+    operation.anciens.filter(([, valeur]) => valeur !== null).forEach(([chemin, valeur]) => {
+      const parent = chemin.slice(0, -1).reduce((o, cle) => (o[cle] = o[cle] || {}), fiche);
+      parent[chemin[chemin.length - 1]] = valeur;
+    });
+    await envoyerJson(`${adresse}?${masqueFirestore(operation.anciens)}`, { fields: versFirestore(fiche).mapValue.fields }, 'PATCH');
+    return;
+  }
+  const [premier] = operation.anciens;
+  if (!premier[0].length) {
+    await appelRtdb(adresse, { method: 'PUT', body: JSON.stringify(premier[1]) });
+    return;
+  }
+  const champs = Object.fromEntries(operation.anciens.map(([chemin, valeur]) => [chemin.join('/'), valeur]));
+  await appelRtdb(adresse, { method: 'PATCH', body: JSON.stringify(champs) });
+}
+// Liste des champs concernés, pour que Firestore ne touche pas aux autres.
+function masqueFirestore(champs) {
+  return champs.map(([chemin]) => {
+    const champ = chemin.map((c) => (/^[a-zA-Z_]\w*$/.test(c) ? c : '`' + c + '`')).join('.');
+    return 'updateMask.fieldPaths=' + encodeURIComponent(champ);
+  }).join('&');
+}
+// Chaque contrôle renvoie un texte si tout va bien, ou lance une erreur.
+const CONTROLES = [
+  {
+    nom: 'Connexion Google',
+    tester: async () => {
+      await seConnecter();
+      return 'Connecté, avec toutes les autorisations';
+    }
+  },
+  {
+    nom: 'Projets Firebase',
+    tester: async () => {
+      etat.projets = etat.projets.length ? etat.projets : await lireProjets();
+      return `${etat.projets.length} projet(s) trouvé(s)`;
+    }
+  },
+  {
+    nom: 'Base Bzone',
+    tester: async () => {
+      const valeur = Date.now();
+      await ecrireBzone('controle', valeur);
+      if (await lireBzone('controle') !== valeur) {
+        throw new Error('La valeur écrite n’a pas été relue correctement.');
+      }
+      return 'Écriture et lecture réussies';
+    }
+  },
+  {
+    nom: 'Protection de la base Bzone',
+    tester: async () => {
+      const alertes = analyserRules('rtdb', await lireRulesRtdb(await adresseBzone()));
+      if (alertes.length) {
+        throw new Error('La base n’est pas verrouillée. Ouvre le projet Bzone, puis publie le modèle « Tout fermé ». ' + alertes.join('. '));
+      }
+      return 'Aucun accès ouvert repéré';
+    }
+  },
+  {
+    nom: 'Rules Firestore et Storage',
+    tester: async () => {
+      await appelGoogle(`${API_RULES}projects/${PROJET_BZONE}/releases?pageSize=1`);
+      return 'Service accessible';
+    }
+  },
+  {
+    nom: 'Comptes utilisateurs',
+    api: 'identitytoolkit.googleapis.com',
+    tester: async () => {
+      await tolerer(
+        appelGoogle(`https://identitytoolkit.googleapis.com/v1/projects/${PROJET_BZONE}/accounts:batchGet?maxResults=1`),
+        /CONFIGURATION_NOT_FOUND/
+      );
+      return 'Service accessible';
+    }
+  },
+  {
+    nom: 'Données Firestore',
+    api: 'firestore.googleapis.com',
+    tester: async () => {
+      await tolerer(
+        appelGoogle(`${API_FIRESTORE}projects/${PROJET_BZONE}/databases/(default)/documents/controle?pageSize=1`),
+        /does not exist/i
+      );
+      return 'Service accessible';
+    }
+  },
+  {
+    nom: 'GitHub',
+    tester: async () => {
+      etat.jetonGithub = etat.jetonGithub || await lireBzone('reglages/github') || '';
+      if (!etat.jetonGithub) {
+        return 'Non connecté (facultatif)';
+      }
+      return 'Connecté : ' + (await appelGithub('/user')).login;
+    }
+  }
+];
+// Le projet Bzone n'utilise ni comptes ni Firestore : cette erreur prouve quand même que le service répond.
+async function tolerer(appel, motif) {
+  try {
+    await appel;
+  } catch (erreur) {
+    if (!motif.test(erreur.message)) {
+      throw erreur;
+    }
+  }
+}
+function verifierBzone() {
+  ouvrirPanneau('Vérifier Bzone', 'Aucune app n’est modifiée', async (panneau) => {
+    const lignes = [];
+    const rapport = [];
+    let echecs = 0;
+    for (const controle of CONTROLES) {
+      let texte = '';
+      let reussi = true;
+      try {
+        texte = await controle.tester();
+      } catch (erreur) {
+        reussi = false;
+        echecs += 1;
+        texte = erreur.message;
+      }
+      const inactif = !reussi && controle.api && /has not been used|disabled/i.test(texte);
+      const lien = `https://console.cloud.google.com/flows/enableapi?apiid=${controle.api}&project=${PROJET_BZONE}`;
+      lignes.push(`
+        <div class="controle">
+          <strong>${controle.nom}</strong>
+          <p class="${reussi ? 'controle-ok' : 'controle-ko'}">${reussi ? 'OK' : 'À corriger'} : ${echapper(inactif ? 'ce service Google n’est pas activé.' : texte)}</p>
+          ${inactif ? `<p><a href="${lien}" target="_blank" rel="noopener">Activer ce service</a>, puis attends quelques minutes.</p>` : ''}
+        </div>`);
+      rapport.push(`${reussi ? 'OK' : 'ÉCHEC'} ${controle.nom} : ${texte}`);
+      if (!reussi && controle === CONTROLES[0]) {
+        break;
+      }
+    }
+    panneau.textes = ['Rapport de contrôle de Bzone\n\n' + rapport.join('\n')];
+    return `
+      <p class="aide">${echecs ? `${echecs} point(s) à corriger.` : 'Tout fonctionne.'}</p>
+      ${lignes.join('')}
+      <p></p>
+      <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier le rapport</button>`;
+  }, false);
 }
 function envoyerLienMotDePasse(projet, email) {
   return appelComptes(projet, ':sendOobCode', { requestType: 'PASSWORD_RESET', email });
@@ -3117,6 +3465,7 @@ const OUTILS = {
   config: (app) => ouvrirConfig(app.projet),
   donnees: (app) => ouvrirDonnees(app.projet),
   utilisateurs: (app) => ouvrirUtilisateurs(app.projet),
+  journal: ouvrirJournal,
   console: (app) => ouvrirConsole(app.projet)
 };
 // Boutons affichés dans le panneau (attribut data-action).
@@ -3242,6 +3591,7 @@ $('btn-firebase').addEventListener('click', () => {
   ouvrirFirebase();
 });
 $('btn-reprendre').addEventListener('click', reprendreProjet);
+$('btn-verifier').addEventListener('click', verifierBzone);
 $('vue-projet').addEventListener('click', (evenement) => {
   const bouton = evenement.target.closest('[data-outil]');
   if (bouton) {
