@@ -1303,7 +1303,7 @@ function afficherProjet() {
   const rules = Object.entries(SERVICES).map(([service, infos]) => {
     return rangee('rules', infos.nom, texteBilan(bilan[service]), bilan[service] > 0, service);
   });
-  const liens = [rangee('rapport', 'Rapport pour l’IA', 'Tout le contexte pour démarrer une conversation'), rangee('config', 'Config Firebase')];
+  const liens = [rangee('rapport', 'Rapport pour l’IA', 'Tout le contexte pour démarrer une conversation'), rangee('notes', 'Notes du projet', 'But de l’app et décisions, jointes au rapport'), rangee('config', 'Config Firebase')];
   if (depot) {
     liens.push(rangee('code', 'Copier le code', 'index.html, depuis GitHub'));
     if (depot.has_pages) {
@@ -2273,12 +2273,13 @@ async function composerRapport(app) {
   };
 
   const elements = ELEMENTS.filter((e) => e.source === 'projet');
-  const [contenus, comptes, journal, configs, code] = await Promise.all([
+  const [contenus, comptes, journal, configs, code, notes] = await Promise.all([
     Promise.all(elements.map((e) => lire(e.nom, () => e.lire(app), null))),
     lire('Utilisateurs', () => lireUtilisateurs(projet.id), null),
     lire('Journal', () => lireBzone(`journal/${projet.id}`), null),
     lire('Config', () => lireConfigs(projet), []),
-    depot ? lire('Code', async () => (await lireCode(depot)).texte, '') : ''
+    depot ? lire('Code', async () => (await lireCode(depot)).texte, '') : '',
+    lire('Notes', () => lireBzone(`notes/${projet.id}`), '')
   ]);
 
   const publiques = configs.map((c) => c.texte).join('\n');
@@ -2307,6 +2308,7 @@ async function composerRapport(app) {
       `- Comptes : ${resumerComptes(comptes)}`,
       code ? `- Adresses externes présentes dans le code : ${adressesDuCode(code).join(', ') || 'aucune'}` : ''
     ].filter(Boolean).join('\n')}`,
+    `## Notes du projet : but et décisions\n\n${notes || 'Aucune note pour le moment.'}`,
     `## Firebase\n\n${sections.join('\n\n')}`,
     `## Derniers changements faits avec Bzone\n\n${resumerJournal(journal)}`,
     [
@@ -2324,6 +2326,31 @@ async function composerRapport(app) {
     masques: propre.nombre,
     manques
   };
+}
+function ouvrirNotes(app) {
+  ouvrirPanneau('Notes du projet', app.nom, async (panneau) => {
+    const notes = await lireBzone(`notes/${app.projet.id}`) || '';
+    panneau.choix = [() => enregistrerNotes(app)];
+    return `
+      <p class="aide">À quoi sert l’app, pour qui, et ce que tu as décidé. Ce texte part avec chaque rapport : n’y mets ni mot de passe ni clé secrète.</p>
+      <textarea id="notes" class="saisie" rows="10" aria-label="Notes du projet" placeholder="Exemple : application pour une supérette. Le stock baisse à la préparation, pas à la commande.">${echapper(notes)}</textarea>
+      <button id="btn-notes" class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Enregistrer</button>`;
+  });
+}
+async function enregistrerNotes(app) {
+  const bouton = $('btn-notes');
+  const notes = $('notes').value.trim();
+  bouton.disabled = true;
+  try {
+    await seConnecter();
+    await ecrireBzone(`notes/${app.projet.id}`, notes || null);
+    signaler(bouton, 'Enregistré');
+  } catch (erreur) {
+    // Le texte reste affiché : on peut réessayer sans rien perdre.
+    signaler(bouton, erreur.message);
+  } finally {
+    bouton.disabled = false;
+  }
 }
 // Des nombres seulement : aucun nom ni aucune adresse.
 function resumerComptes(comptes) {
@@ -4021,6 +4048,7 @@ const OUTILS = {
   demander: ouvrirDemande,
   coller: ouvrirReponse,
   rapport: ouvrirRapport,
+  notes: ouvrirNotes,
   code: copierCode,
   rules: (app, bouton) => ouvrirRules(app.projet.id, bouton.dataset.service),
   config: (app) => ouvrirConfig(app.projet),
