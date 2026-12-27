@@ -3114,7 +3114,7 @@ function ouvrirClient(client) {
       client.email,
       `Bonjour, voici le lien pour préparer votre application ${client.app} sur votre compte Google :\n\n${lienClient(client)}\n\nOuvrez-le avec ${client.email}, puis suivez les indications. Cela prend environ deux minutes.`
     ];
-    const retirer = '<button class="bouton" type="button" data-action="retirer-client">Retirer de la liste</button>';
+    const retirer = '<button class="bouton" type="button" data-action="retirer-client">Supprimer ce client</button>';
     if (client.pret) {
       return `
         <p class="aide">Le projet est prêt sur le compte du client, et tu y as accès.</p>
@@ -3146,22 +3146,34 @@ function ouvrirProjetClient() {
   }, { once: true });
   history.back();
 }
-// Efface seulement la fiche dans Bzone : le projet du client n'est pas touché.
-async function retirerClient(bouton) {
-  if (!bouton.dataset.confirme) {
-    bouton.dataset.confirme = '1';
-    bouton.textContent = 'Toucher encore pour retirer (son projet reste intact)';
-    return;
-  }
-  bouton.disabled = true;
-  try {
-    await seConnecter();
-    await ecrireBzone(`clients/${etat.panneau.client.projetId}`, null);
-    ouvrirClients();
-  } catch (erreur) {
-    bouton.disabled = false;
-    signaler(bouton, erreur.message);
-  }
+// Demande confirmation avant d'effacer la fiche dans Bzone.
+function retirerClient() {
+  const { client } = etat.panneau;
+  ouvrirPanneau('Supprimer ce client ?', `${client.nom}, ${client.app}`, (panneau) => {
+    panneau.choix = [() => supprimerClient(client), () => ouvrirClient(client)];
+    return `
+      <div class="alerte">${listeAlertes([
+        'Sa fiche et son lien disparaissent de Bzone. Cette suppression est définitive.',
+        client.pret
+          ? 'Son projet Firebase et ses données restent sur son compte Google, et tu gardes ton accès.'
+          : 'Un lien déjà envoyé reste utilisable, tant que son adresse est dans les testeurs.'
+      ])}</div>
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Supprimer</button>
+      <button class="bouton" type="button" data-action="choisir" data-index="1">Annuler</button>`;
+  }, false);
+}
+function supprimerClient(client) {
+  ouvrirPanneau('Suppression du client', `${client.nom}, ${client.app}`, async (panneau) => {
+    await ecrireBzone(`clients/${client.projetId}`, null);
+    $('panneau-titre').textContent = 'Client supprimé';
+    panneau.textes = [client.email];
+    panneau.choix = [ouvrirClients];
+    return `
+      <p class="aide">Google ne permet pas à Bzone de retirer un testeur. Si ce client n’a pas d’autre app avec toi, retire son adresse à la main : trouve-la dans « Test users », puis touche la corbeille.</p>
+      <button class="bouton" type="button" data-action="copier-config" data-index="0">Copier ${echapper(client.email)}</button>
+      <a class="ligne" href="https://console.cloud.google.com/auth/audience?project=${PROJET_BZONE}" target="_blank" rel="noopener">Ouvrir « Test users »</a>
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Retour aux clients</button>`;
+  });
 }
 // Lit le lien envoyé au client. Renvoie null pour une ouverture normale de Bzone.
 function lireInvitation() {
