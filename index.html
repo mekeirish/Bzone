@@ -760,6 +760,48 @@ main {
   flex: 1;
   padding: 0 8px;
 }
+#vue-cloudinary [aria-pressed="true"] .vignette-image {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+#vue-cloudinary [aria-pressed="true"] .vignette-image img {
+  opacity: 0.55;
+}
+
+#vue-cloudinary [aria-pressed="true"] .vignette-image::after {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #271a04;
+  font-weight: 700;
+  content: "✓";
+}
+
+#vue-cloudinary .rangee[aria-pressed="true"] {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+#vue-cloudinary .rangee[aria-pressed="true"] .rangee-nom {
+  color: var(--accent);
+}
+
+.barre-selection {
+  position: sticky;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 5;
+}
+
+.barre-selection .bouton {
+  width: 100%;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
 .ligne-detail {
   display: block;
   color: var(--texte-2);
@@ -1112,6 +1154,7 @@ const etat = {
   chargement: null,
   cloudinary: null,
   dossier: '',
+  selection: null,
   limiteFichiers: 100,
   clientsChanges: false
 };
@@ -3695,6 +3738,10 @@ async function appelCloudinary(chemin, options) {
 // Liste tous les fichiers en une fois (10 000 au plus), puis Bzone navigue sans rappeler Cloudinary.
 function lireFichiers() {
   if (!etat.cloudinary) {
+    // Nouvelle liste : les anciens fichiers cochés ne correspondent plus.
+    if (etat.selection) {
+      etat.selection.clear();
+    }
     etat.cloudinary = (async () => {
       const dossiers = appelCloudinary('/dossiers');
       dossiers.catch(() => {});
@@ -3762,6 +3809,9 @@ function afficherCloudinary() {
 }
 async function pageFichiers(zone) {
   const { fichiers, partiel, chemins } = await lireFichiers();
+  if (etat.selection) {
+    return pageSelection(zone, { fichiers, chemins });
+  }
   const dossiers = resumerDossiers(fichiers, etat.dossier, chemins);
   const ici = fichiers.filter((f) => f.dossier === etat.dossier);
   const visibles = ici.slice(0, etat.limiteFichiers);
@@ -3773,9 +3823,10 @@ async function pageFichiers(zone) {
       afficherCloudinary();
     },
     nouveauDossier,
-    renommerDossier
+    renommerDossier,
+    commencerSelection
   ];
-  const premiereAction = zone.choix.length - 3;
+  const premiereAction = zone.choix.length - 4;
   const lignesDossiers = dossiers.map((d, i) => rangeePage(i, d.nom, d.nombre ? `${compterFichiers(d.nombre)}, ${formaterQuantite(d.taille, 'octets')}` : 'Vide'));
   const vignettes = visibles.map((f, i) => vignette(f, dossiers.length + i));
   return `
@@ -3783,6 +3834,7 @@ async function pageFichiers(zone) {
       <div class="actions-dossier">
         <button class="bouton" type="button" data-page="${premiereAction + 1}">Nouveau dossier</button>
         ${etat.dossier ? `<button class="bouton" type="button" data-page="${premiereAction + 2}">Renommer</button>` : ''}
+        ${dossiers.some((d) => d.nombre) || ici.length ? `<button class="bouton" type="button" data-page="${premiereAction + 3}">Sélectionner</button>` : ''}
       </div>
       ${etat.dossier ? `<p class="aide">Dossier : ${echapper(etat.dossier)}</p>` : ''}
       ${partiel ? `<div class="alerte">${listeAlertes([`Seuls les ${compterFichiers(fichiers.length)} les plus récents sont affichés.`])}</div>` : ''}
@@ -3792,8 +3844,143 @@ async function pageFichiers(zone) {
       ${dossiers.length || ici.length ? '' : '<p class="aide">Aucun fichier ici.</p>'}
     </div>`;
 }
+// Le mode sélection a sa propre étape dans l'historique : le bouton retour le quitte sans changer de dossier.
+function commencerSelection() {
+  etat.selection = new Set();
+  history.pushState({ vue: 'cloudinary', dossier: etat.dossier, selection: true }, '');
+  afficherCloudinary();
+}
+// Un dossier touché sélectionne tous ses fichiers, sous-dossiers compris.
+function pageSelection(zone, { fichiers, chemins }) {
+  const dossiers = resumerDossiers(fichiers, etat.dossier, chemins).filter((d) => d.nombre);
+  const ici = fichiers.filter((f) => f.dossier === etat.dossier);
+  const lots = [
+    ...dossiers.map((d) => fichiers.filter((f) => f.dossier === d.chemin || f.dossier.startsWith(d.chemin + '/'))),
+    ...ici.map((f) => [f])
+  ];
+  const basculer = (lot) => {
+    const complet = lot.every((f) => etat.selection.has(f));
+    lot.forEach((f) => (complet ? etat.selection.delete(f) : etat.selection.add(f)));
+    actualiserSelection(zone);
+  };
+  zone.lots = lots;
+  zone.choix = [
+    ...lots.map((lot) => () => basculer(lot)),
+    () => history.back(),
+    () => basculer(ici),
+    confirmerSelection
+  ];
+  const actions = lots.length;
+  const marque = (html, lot) => {
+    return html.replace('type="button"', `type="button" aria-pressed="${lot.every((f) => etat.selection.has(f))}"`);
+  };
+  const lignes = dossiers.map((d, i) => {
+    return marque(rangeePage(i, d.nom, `${compterFichiers(d.nombre)}, ${formaterQuantite(d.taille, 'octets')}`), lots[i]);
+  });
+  const vignettes = ici.map((f, i) => marque(vignette(f, dossiers.length + i), [f]));
+  return `
+    <div class="bord">
+      <div class="actions-dossier">
+        <button class="bouton" type="button" data-page="${actions}">Annuler</button>
+        ${ici.length ? `<button class="bouton" type="button" data-page="${actions + 1}">Tout cocher ici</button>` : ''}
+      </div>
+      <p class="aide">Touche les fichiers à supprimer.${dossiers.length ? ' Toucher un dossier sélectionne tout ce qu’il contient.' : ''}</p>
+      ${lignes.length ? `<div><h2>Dossiers</h2><div class="groupe">${lignes.join('')}</div></div>` : ''}
+      ${vignettes.length ? `<div><h2>${compterFichiers(ici.length)}${etat.dossier ? '' : ' hors dossier'}</h2><div class="vignettes">${vignettes.join('')}</div></div>` : ''}
+      <div class="barre-selection">
+        <button id="btn-selection" class="bouton bouton-principal" type="button" data-page="${actions + 2}" ${etat.selection.size ? '' : 'hidden'}>${resumerSelection()}</button>
+      </div>
+    </div>`;
+}
+function resumerSelection() {
+  const taille = [...etat.selection].reduce((total, f) => total + f.taille, 0);
+  return `Supprimer ${compterFichiers(etat.selection.size)} (${formaterQuantite(taille, 'octets')})`;
+}
+// Met à jour les coches sans redessiner la page, pour garder la position.
+function actualiserSelection(zone) {
+  zone.lots.forEach((lot, i) => {
+    zone.querySelector(`[data-page="${i}"]`).setAttribute('aria-pressed', lot.every((f) => etat.selection.has(f)));
+  });
+  $('btn-selection').hidden = !etat.selection.size;
+  $('btn-selection').textContent = resumerSelection();
+}
+function confirmerSelection() {
+  const choisis = [...etat.selection];
+  const parDossier = {};
+  choisis.forEach((f) => {
+    const nom = f.dossier || 'Hors dossier';
+    parDossier[nom] = (parDossier[nom] || 0) + 1;
+  });
+  const apercus = choisis.slice(0, 6).map((f) => lienReduit(f, 'c_fill,w_240,h_240')).filter(Boolean);
+  ouvrirPanneau(`Supprimer ${compterFichiers(choisis.length)} ?`, 'Cloudinary', (panneau) => {
+    panneau.choix = [supprimerSelection];
+    return `
+      <div class="vignettes">
+        ${apercus.map((lien) => `<span class="vignette-image"><img src="${echapper(lien)}" alt="" onerror="this.remove()"></span>`).join('')}
+      </div>
+      <p></p>
+      ${Object.entries(parDossier).map(([nom, nombre]) => `<p>${echapper(nom)} : ${compterFichiers(nombre)}</p>`).join('')}
+      <div class="alerte">${listeAlertes([
+        'Cette suppression est définitive.',
+        'Si une de tes apps utilise un de ces fichiers, il n’y apparaîtra plus.'
+      ])}</div>
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Supprimer définitivement</button>
+      <button class="bouton" type="button" data-action="fermer">Annuler</button>`;
+  }, false);
+}
+// Chaque fichier supprimé sort de la sélection : après une erreur, « Réessayer » reprend avec ceux qui restent.
+async function supprimerSelection() {
+  const panneau = etat.panneau;
+  const zone = $('panneau-corps');
+  const file = [...etat.selection];
+  const total = file.length;
+  const faits = new Set();
+  let erreurVue = null;
+  const avancer = () => afficherChargement(zone, `Suppression : ${faits.size} sur ${total}…`);
+  const travailler = async () => {
+    while (file.length && !erreurVue) {
+      const f = file.shift();
+      try {
+        await envoyerCloudinary('/fichiers', { id: f.id, type: f.type, livraison: f.livraison }, 'DELETE');
+        faits.add(f);
+        etat.selection.delete(f);
+        avancer();
+      } catch (erreur) {
+        erreurVue = erreurVue || erreur;
+      }
+    }
+  };
+
+  panneau.occupe = true;
+  avancer();
+  try {
+    await seConnecter();
+    await Promise.all([travailler(), travailler(), travailler()]);
+    const donnees = await lireFichiers();
+    donnees.fichiers = donnees.fichiers.filter((f) => !faits.has(f));
+    if (erreurVue) {
+      throw erreurVue;
+    }
+    $('panneau-titre').textContent = `${compterFichiers(total)} : suppression terminée`;
+    zone.innerHTML = `
+      <p class="aide">Des copies peuvent rester visibles quelques minutes sur internet. L’espace utilisé peut mettre plusieurs heures à baisser dans Quota.</p>
+      <button class="bouton bouton-principal" type="button" data-action="terminer">Terminé</button>`;
+    // « Terminé » ferme le panneau, puis quitte le mode sélection.
+    etat.suite = () => {
+      window.addEventListener('popstate', () => history.back(), { once: true });
+      history.back();
+    };
+  } catch (erreur) {
+    afficherErreur(zone, erreur, supprimerSelection);
+    zone.insertAdjacentHTML('afterbegin', `<p class="aide">Fichiers déjà supprimés : ${faits.size} sur ${total}.</p>`);
+  } finally {
+    panneau.occupe = false;
+    afficherCloudinary();
+  }
+}
 function ouvrirDossier(chemin) {
   etat.dossier = chemin;
+  etat.selection = null;
   etat.limiteFichiers = 100;
   history.pushState({ vue: 'cloudinary', dossier: chemin }, '');
   montrerVue('cloudinary');
@@ -5027,6 +5214,7 @@ const cible = evenement.state && evenement.state.vue;
 const vue = ['firebase', 'cloudinary'].includes(cible) || (cible === 'projet' && etat.app) ? cible : 'accueil';
 if (vue === 'cloudinary') {
   etat.dossier = evenement.state.dossier || '';
+  etat.selection = evenement.state.selection ? etat.selection : null;
 }
 montrerVue(vue);
   if (vue === 'cloudinary') {
