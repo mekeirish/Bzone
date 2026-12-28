@@ -1236,8 +1236,8 @@ function seConnecter() {
     const client = google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
       scope: permissions.join(' '),
-      login_hint: etat.client ? '' : lireMemo(CLE_EMAIL),
-      prompt: etat.client ? 'select_account' : '',
+      login_hint: etat.client ? '' : PROPRIETAIRE.email,
+      prompt: etat.client || etat.choisirCompte ? 'select_account' : '',
       callback: (reponse) => {
         if (reponse.error) {
           rejeter(erreurConnexion('Google a refusé la connexion : ' + (reponse.error_description || reponse.error)));
@@ -1250,10 +1250,11 @@ function seConnecter() {
         // Le jeton reste en mémoire seulement : rien n'est enregistré sur le téléphone.
         etat.jeton = reponse.access_token;
         etat.expiration = Date.now() + (Number(reponse.expires_in) - 60) * 1000;
-        if (!etat.client) {
-          chargerCompte();
+        if (etat.client) {
+          resoudre();
+          return;
         }
-        resoudre();
+        chargerCompte().then(resoudre, rejeter);
       },
       error_callback: (erreur) => {
         const messages = {
@@ -1268,17 +1269,24 @@ function seConnecter() {
   });
 }
 
+// Bzone ne s'ouvre qu'avec le compte du propriétaire : un autre compte donnerait des erreurs partout.
 async function chargerCompte() {
+  let infos;
   try {
-    const infos = await appelGoogle('https://www.googleapis.com/oauth2/v3/userinfo');
-    if (infos.email) {
-      ecrireMemo(CLE_EMAIL, infos.email);
-      $('compte').textContent = 'Connecté : ' + infos.email;
-      $('compte').hidden = false;
-    }
-  } catch (e) {
-    // Simple information d'affichage : une erreur ici ne bloque rien.
+    infos = await appelGoogle('https://www.googleapis.com/oauth2/v3/userinfo');
+  } catch (erreur) {
+    etat.jeton = null;
+    throw erreur;
   }
+  if (String(infos.email).toLowerCase() !== PROPRIETAIRE.email.toLowerCase()) {
+    etat.jeton = null;
+    etat.choisirCompte = true;
+    throw erreurConnexion(`Tu as choisi le compte ${infos.email}. Bzone fonctionne seulement avec ${PROPRIETAIRE.email}. Reconnecte-toi et choisis ce compte.`);
+  }
+  etat.choisirCompte = false;
+  ecrireMemo(CLE_EMAIL, infos.email);
+  $('compte').textContent = 'Connecté : ' + infos.email;
+  $('compte').hidden = false;
 }
 
 async function lireErreur(reponse) {
