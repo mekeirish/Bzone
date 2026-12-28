@@ -698,6 +698,68 @@ main {
   margin: 0 auto 14px;
   border-radius: 12px;
 }
+.vignettes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vignettes button {
+  min-width: 0;
+  padding: 0;
+  color: var(--texte);
+  text-align: left;
+}
+
+.vignette-image {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--texte-2);
+  font-size: 0.86rem;
+}
+
+.vignette-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vignette-video {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(9, 12, 16, 0.78);
+  color: var(--texte);
+  font-size: 0.8rem;
+}
+
+.vignette-nom {
+  display: block;
+  overflow: hidden;
+  margin: 6px 2px 0;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions-dossier {
+  display: flex;
+  gap: 8px;
+}
+
+.actions-dossier .bouton {
+  flex: 1;
+  padding: 0 8px;
+}
 .ligne-detail {
   display: block;
   color: var(--texte-2);
@@ -3281,6 +3343,9 @@ const CONTROLES = [
     nom: 'Mesure des quotas Firebase',
     api: 'monitoring.googleapis.com',
     tester: async () => {
+      if (await mesureBloquee()) {
+        return 'Non disponible en formule gratuite, Bzone ouvre la page de Google à la place';
+      }
       await lireMesure(PROJET_BZONE, MESURES[0].mesure, 'dernier');
       return 'Service accessible';
     }
@@ -3529,11 +3594,37 @@ function erreurQuotas(erreur) {
   }
   return erreur;
 }
+// Google réserve la lecture automatique des consommations aux projets qui ont un compte de facturation.
+async function mesureBloquee() {
+  try {
+    await lireMesure(PROJET_BZONE, MESURES[0].mesure, 'dernier');
+    return false;
+  } catch (erreur) {
+    return /requires billing/i.test(erreur.message);
+  }
+}
+function quotasDansConsole(apps) {
+  return `
+    <p class="aide">En formule gratuite, Google ne laisse pas Bzone lire ces chiffres. Ils sont visibles sur la page de chaque app, chez Google.</p>
+    <div class="groupe">
+      ${apps.map((app) => `
+        <a class="rangee" href="${lienConsole(app.projet, 'usage')}" target="_blank" rel="noopener">
+          <span class="rangee-textes">
+            <span class="rangee-nom">${echapper(app.nom)}</span>
+            <span class="rangee-detail">Voir la consommation et les limites</span>
+          </span>
+          ${CHEVRON}
+        </a>`).join('')}
+    </div>`;
+}
 // Une carte par app active, la plus proche de sa limite en premier.
 async function pageQuotas(zone) {
   await etat.chargement;
   if (!etat.apps.length) {
     throw new Error('Tes apps ne sont pas chargées. Ouvre l’onglet Apps, puis reviens ici.');
+  }
+  if (await mesureBloquee()) {
+    return quotasDansConsole(etat.apps);
   }
   let premiereErreur = null;
   const illisibles = [];
@@ -3573,6 +3664,9 @@ async function pageQuotaProjet() {
   try {
     mesures = await lireQuotas(etat.app.projet);
   } catch (erreur) {
+    if (/requires billing/i.test(erreur.message)) {
+      return `<div>${quotasDansConsole([etat.app])}</div>`;
+    }
     throw erreurQuotas(erreur);
   }
   const services = [...new Set(mesures.map((m) => m.service))];
@@ -3602,6 +3696,8 @@ async function appelCloudinary(chemin, options) {
 function lireFichiers() {
   if (!etat.cloudinary) {
     etat.cloudinary = (async () => {
+      const dossiers = appelCloudinary('/dossiers');
+      dossiers.catch(() => {});
       const fichiers = [];
       let suite = '';
       let page = 0;
@@ -3611,7 +3707,7 @@ function lireFichiers() {
         suite = lot.suite;
         page += 1;
       } while (suite && page < 20);
-      return { fichiers, partiel: Boolean(suite) };
+      return { fichiers, partiel: Boolean(suite), chemins: (await dossiers).dossiers };
     })().catch((erreur) => {
       etat.cloudinary = null;
       throw erreur;
@@ -3619,29 +3715,54 @@ function lireFichiers() {
   }
   return etat.cloudinary;
 }
-// Regroupe les fichiers situés sous « parent » par sous-dossier direct.
-function resumerDossiers(fichiers, parent) {
+// Regroupe les fichiers situés sous « parent » par sous-dossier direct. « chemins » ajoute les dossiers vides.
+function resumerDossiers(fichiers, parent, chemins = []) {
   const debut = parent ? parent + '/' : '';
   const dossiers = {};
-  fichiers.forEach((f) => {
-    if (f.dossier !== parent && f.dossier.startsWith(debut)) {
-      const nom = f.dossier.slice(debut.length).split('/')[0];
-      dossiers[nom] = dossiers[nom] || { nom, chemin: debut + nom, nombre: 0, taille: 0 };
-      dossiers[nom].nombre += 1;
-      dossiers[nom].taille += f.taille;
+  const ajouter = (chemin, nombre, taille) => {
+    if (chemin === parent || !chemin.startsWith(debut)) {
+      return;
     }
-  });
-  return Object.values(dossiers).sort((a, b) => b.taille - a.taille);
+    const nom = chemin.slice(debut.length).split('/')[0];
+    dossiers[nom] = dossiers[nom] || { nom, chemin: debut + nom, nombre: 0, taille: 0 };
+    dossiers[nom].nombre += nombre;
+    dossiers[nom].taille += taille;
+  };
+  chemins.forEach((chemin) => ajouter(chemin, 0, 0));
+  fichiers.forEach((f) => ajouter(f.dossier, 1, f.taille));
+  return Object.values(dossiers).sort((a, b) => b.taille - a.taille || a.nom.localeCompare(b.nom, 'fr'));
 }
 function compterFichiers(nombre) {
   return nombre > 1 ? `${nombre.toLocaleString('fr-FR')} fichiers` : `${nombre} fichier`;
+}
+// Demande à Cloudinary une petite image au lieu de l'originale. Pour une vidéo, c'est sa première image.
+function lienReduit(fichier, reglage) {
+  if (!['image', 'video'].includes(fichier.type) || fichier.livraison !== 'upload') {
+    return '';
+  }
+  const debut = fichier.type === 'video' ? 'so_0,' : '';
+  return fichier.lien
+    .replace('/upload/', `/upload/${debut}${reglage},q_auto/`)
+    .replace(/\.[^./]+$/, '.webp');
+}
+function vignette(fichier, index) {
+  const lien = lienReduit(fichier, 'c_fill,w_240,h_240');
+  return `
+    <button type="button" data-page="${index}">
+      <span class="vignette-image">
+        ${echapper(fichier.format || 'fichier')}
+        ${lien ? `<img src="${echapper(lien)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+        ${fichier.type === 'video' ? '<span class="vignette-video">Vidéo</span>' : ''}
+      </span>
+      <span class="vignette-nom">${echapper(fichier.nom)}</span>
+    </button>`;
 }
 function afficherCloudinary() {
   remplirZone($('vue-cloudinary'), etat.onglets.cloudinary === 'quota' ? pageQuotaCloudinary : pageFichiers);
 }
 async function pageFichiers(zone) {
-  const { fichiers, partiel } = await lireFichiers();
-  const dossiers = resumerDossiers(fichiers, etat.dossier);
+  const { fichiers, partiel, chemins } = await lireFichiers();
+  const dossiers = resumerDossiers(fichiers, etat.dossier, chemins);
   const ici = fichiers.filter((f) => f.dossier === etat.dossier);
   const visibles = ici.slice(0, etat.limiteFichiers);
   zone.choix = [
@@ -3650,20 +3771,24 @@ async function pageFichiers(zone) {
     () => {
       etat.limiteFichiers += 100;
       afficherCloudinary();
-    }
+    },
+    nouveauDossier,
+    renommerDossier
   ];
-  const lignesDossiers = dossiers.map((d, i) => rangeePage(i, d.nom, `${compterFichiers(d.nombre)}, ${formaterQuantite(d.taille, 'octets')}`));
-  const lignesFichiers = visibles.map((f, i) => {
-    const detail = [f.format || f.type, formaterQuantite(f.taille, 'octets'), dateLisible(f.date)].join(', ');
-    return rangeePage(dossiers.length + i, f.nom, detail);
-  });
+  const premiereAction = zone.choix.length - 3;
+  const lignesDossiers = dossiers.map((d, i) => rangeePage(i, d.nom, d.nombre ? `${compterFichiers(d.nombre)}, ${formaterQuantite(d.taille, 'octets')}` : 'Vide'));
+  const vignettes = visibles.map((f, i) => vignette(f, dossiers.length + i));
   return `
     <div class="bord">
+      <div class="actions-dossier">
+        <button class="bouton" type="button" data-page="${premiereAction + 1}">Nouveau dossier</button>
+        ${etat.dossier ? `<button class="bouton" type="button" data-page="${premiereAction + 2}">Renommer</button>` : ''}
+      </div>
       ${etat.dossier ? `<p class="aide">Dossier : ${echapper(etat.dossier)}</p>` : ''}
       ${partiel ? `<div class="alerte">${listeAlertes([`Seuls les ${compterFichiers(fichiers.length)} les plus récents sont affichés.`])}</div>` : ''}
       ${lignesDossiers.length ? `<div><h2>Dossiers</h2><div class="groupe">${lignesDossiers.join('')}</div></div>` : ''}
-      ${lignesFichiers.length ? `<div><h2>${compterFichiers(ici.length)}${etat.dossier ? '' : ' hors dossier'}</h2><div class="groupe">${lignesFichiers.join('')}</div></div>` : ''}
-      ${ici.length > visibles.length ? `<button class="bouton" type="button" data-page="${zone.choix.length - 1}">Afficher plus de fichiers</button>` : ''}
+      ${vignettes.length ? `<div><h2>${compterFichiers(ici.length)}${etat.dossier ? '' : ' hors dossier'}</h2><div class="vignettes">${vignettes.join('')}</div></div>` : ''}
+      ${ici.length > visibles.length ? `<button class="bouton" type="button" data-page="${premiereAction}">Afficher plus de fichiers</button>` : ''}
       ${dossiers.length || ici.length ? '' : '<p class="aide">Aucun fichier ici.</p>'}
     </div>`;
 }
@@ -3676,15 +3801,18 @@ function ouvrirDossier(chemin) {
   window.scrollTo(0, 0);
 }
 function ouvrirFichier(fichier) {
+  const apercu = lienReduit(fichier, 'c_limit,w_800');
   ouvrirPanneau(fichier.nom, fichier.dossier || 'Hors dossier', (panneau) => {
     panneau.textes = [fichier.lien];
-    panneau.choix = [() => confirmerSuppression(fichier)];
+    panneau.choix = [() => renommerFichier(fichier), () => deplacerFichier(fichier), () => confirmerSuppression(fichier)];
     return `
-      ${fichier.type === 'image' ? `<img class="apercu" src="${echapper(fichier.lien)}" alt="">` : ''}
+      ${apercu ? `<img class="apercu" src="${echapper(apercu)}" alt="" onerror="this.remove()">` : ''}
       <p class="aide">${echapper([fichier.format || fichier.type, formaterQuantite(fichier.taille, 'octets'), dateLisible(fichier.date)].join(', '))}</p>
       <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier le lien</button>
       <a class="ligne" href="${echapper(fichier.lien)}" target="_blank" rel="noopener">Ouvrir le fichier</a>
-      <button class="bouton" type="button" data-action="choisir" data-index="0">Supprimer ce fichier</button>`;
+      <button class="bouton" type="button" data-action="choisir" data-index="0">Renommer</button>
+      <button class="bouton" type="button" data-action="choisir" data-index="1">Changer de dossier</button>
+      <button class="bouton" type="button" data-action="choisir" data-index="2">Supprimer ce fichier</button>`;
   }, false);
 }
 function confirmerSuppression(fichier) {
@@ -3709,6 +3837,135 @@ function supprimerFichier(fichier) {
     return `
       <p class="aide">Une copie peut rester visible quelques minutes sur internet.</p>
       <button class="bouton bouton-principal" type="button" data-action="fermer">Terminé</button>`;
+  });
+}
+// Petit formulaire à un champ. « champ » est le HTML de la saisie (id="nom-saisi"), « valider » fait le travail.
+function demanderNom({ titre, sousTitre, aide, champ, bouton, valider }) {
+  ouvrirPanneau(titre, sousTitre, (panneau) => {
+    panneau.choix = [async () => {
+      const valeur = $('nom-saisi').value.trim();
+      const zoneBouton = $('btn-nom');
+      zoneBouton.disabled = true;
+      try {
+        await seConnecter();
+        await valider(valeur);
+        history.back();
+      } catch (erreur) {
+        // La saisie reste en place : on peut corriger et réessayer.
+        $('erreur-nom').innerHTML = listeAlertes([erreur.message]);
+        $('erreur-nom').hidden = false;
+      } finally {
+        zoneBouton.disabled = false;
+      }
+    }];
+    return `
+      <p class="aide">${aide}</p>
+      <div id="erreur-nom" class="alerte" hidden></div>
+      <label class="champ"><span>${bouton === 'Déplacer' ? 'Dossier' : 'Nom'}</span>${champ}</label>
+      <button id="btn-nom" class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">${bouton}</button>`;
+  }, false);
+}
+function champNom(valeur = '') {
+  return `<input id="nom-saisi" class="recherche" type="text" maxlength="80" autocomplete="off" value="${echapper(valeur)}">`;
+}
+function verifierNomDossier(nom, chemins) {
+  if (!nom || /[\\/?&#%<>]/.test(nom)) {
+    throw new Error('Écris un nom sans caractère spécial comme / ? & # % < >.');
+  }
+  const chemin = [...etat.dossier.split('/').slice(0, chemins.parent ? -1 : undefined), nom].filter(Boolean).join('/');
+  if (chemins.liste.includes(chemin)) {
+    throw new Error('Un dossier porte déjà ce nom ici.');
+  }
+  return chemin;
+}
+// Chemins de tous les dossiers, y compris leurs parents.
+function tousLesDossiers({ fichiers, chemins }) {
+  const tous = new Set();
+  [...chemins, ...fichiers.map((f) => f.dossier)].filter(Boolean).forEach((chemin) => {
+    const noms = chemin.split('/');
+    noms.forEach((_, i) => tous.add(noms.slice(0, i + 1).join('/')));
+  });
+  return [...tous].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+function nouveauDossier() {
+  demanderNom({
+    titre: 'Nouveau dossier',
+    sousTitre: etat.dossier ? 'Dans ' + etat.dossier : 'Cloudinary',
+    aide: 'Un dossier par app rend le quota plus lisible.',
+    champ: champNom(),
+    bouton: 'Créer',
+    valider: async (nom) => {
+      const donnees = await lireFichiers();
+      const chemin = verifierNomDossier(nom, { liste: tousLesDossiers(donnees) });
+      await envoyerCloudinary('/dossiers', { chemin }, 'POST');
+      donnees.chemins.push(chemin);
+      afficherCloudinary();
+    }
+  });
+}
+function renommerDossier() {
+  const ancien = etat.dossier;
+  demanderNom({
+    titre: 'Renommer ce dossier',
+    sousTitre: ancien,
+    aide: 'Les liens des images ne changent pas. Attention : si une app envoie ses photos dans ce dossier, elle le recréera avec l’ancien nom.',
+    champ: champNom(ancien.split('/').pop()),
+    bouton: 'Renommer',
+    valider: async (nom) => {
+      const donnees = await lireFichiers();
+      const nouveau = verifierNomDossier(nom, { liste: tousLesDossiers(donnees), parent: true });
+      await envoyerCloudinary('/dossiers', { chemin: ancien, nouveau }, 'PUT');
+      const changer = (chemin) => {
+        return chemin === ancien || chemin.startsWith(ancien + '/') ? nouveau + chemin.slice(ancien.length) : chemin;
+      };
+      donnees.chemins = donnees.chemins.map(changer);
+      donnees.fichiers.forEach((f) => {
+        f.dossier = changer(f.dossier);
+      });
+      etat.dossier = nouveau;
+      window.addEventListener('popstate', () => {
+        history.replaceState({ vue: 'cloudinary', dossier: nouveau }, '');
+        montrerVue('cloudinary');
+        afficherCloudinary();
+      }, { once: true });
+    }
+  });
+}
+function renommerFichier(fichier) {
+  demanderNom({
+    titre: 'Renommer ce fichier',
+    sousTitre: fichier.nom,
+    aide: 'Seul le nom affiché change. Le lien reste le même, donc tes apps continuent de fonctionner.',
+    champ: champNom(fichier.nom).replace('maxlength="80"', 'maxlength="200"'),
+    bouton: 'Renommer',
+    valider: async (nom) => {
+      if (!nom || nom.includes('/')) {
+        throw new Error('Écris un nom sans barre oblique.');
+      }
+      await envoyerCloudinary('/fichiers', { cle: fichier.cle, nom }, 'PUT');
+      fichier.nom = nom;
+      afficherCloudinary();
+    }
+  });
+}
+async function deplacerFichier(fichier) {
+  const dossiers = ['', ...tousLesDossiers(await lireFichiers())];
+  demanderNom({
+    titre: 'Changer de dossier',
+    sousTitre: fichier.nom,
+    aide: 'Le lien du fichier reste le même, donc tes apps continuent de fonctionner.',
+    champ: `<select id="nom-saisi" class="recherche">${dossiers.map((d) => {
+      return `<option value="${echapper(d)}" ${d === fichier.dossier ? 'selected' : ''}>${echapper(d || 'Hors dossier')}</option>`;
+    }).join('')}</select>`,
+    bouton: 'Déplacer',
+    valider: async (dossier) => {
+      if (dossier === fichier.dossier) {
+        throw new Error('Le fichier est déjà dans ce dossier.');
+      }
+      await envoyerCloudinary('/fichiers', { cle: fichier.cle, dossier }, 'PUT');
+      fichier.dossier = dossier;
+      afficherCloudinary();
+    }
   });
 }
 function envoyerCloudinary(chemin, corps, method) {
