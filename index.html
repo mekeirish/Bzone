@@ -588,6 +588,116 @@ main {
 .mode-client #mastercode-install {
   display: none !important;
 }
+.barre {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 4px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--trait);
+  background: var(--surface);
+}
+
+.barre button {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  place-items: center;
+  align-content: center;
+  max-width: 130px;
+  min-height: 62px;
+  color: var(--texte-2);
+  font-size: 0.8rem;
+}
+
+.barre button[aria-current="page"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.barre svg {
+  width: 22px;
+  height: 22px;
+}
+
+.avec-barre main {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+.avec-barre #mastercode-install {
+  bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+}
+.carte {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 14px 16px;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  text-align: left;
+}
+
+.carte h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.jauge + .jauge {
+  margin-top: 16px;
+}
+
+.jauge-tete {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.92rem;
+}
+
+.jauge-tete span + span {
+  flex: none;
+}
+
+.jauge-piste {
+  display: block;
+  height: 8px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--fond);
+}
+
+.jauge-plein {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--succes);
+}
+
+.jauge-plein.jauge-haute {
+  background: var(--accent);
+}
+
+.jauge-plein.jauge-pleine {
+  background: var(--erreur);
+}
+
+.jauge-reste {
+  color: var(--texte-2);
+  font-size: 0.86rem;
+}
+
+.apercu {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 0 auto 14px;
+  border-radius: 12px;
+}
 .ligne-detail {
   display: block;
   color: var(--texte-2);
@@ -775,39 +885,35 @@ main {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>
       </span>
 <span>
-  <span class="outil-nom">Mes apps</span>
-  <span class="outil-info">Rules, données et comptes Firebase</span>
+  <span class="outil-nom">Firebase</span>
+  <span class="outil-info">Apps, rules, utilisateurs et quota</span>
 </span>
     </button>
-<button id="btn-reprendre" class="outil" type="button" hidden>
-  <span>
-    <span class="outil-nom" id="reprendre-nom"></span>
-    <span class="outil-info">Reprendre où tu en étais</span>
+<button id="btn-cloudinary" class="outil" type="button">
+  <span class="outil-icone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3.5-3.5 4.5 4.5"/></svg>
   </span>
-</button>
-<button id="btn-clients" class="outil" type="button">
   <span>
-    <span class="outil-nom">Clients</span>
-    <span class="outil-info">Préparer une app sur le compte du client</span>
-  </span>
-</button>
-<button id="btn-verifier" class="outil" type="button">
-  <span>
-    <span class="outil-nom">Vérifier Bzone</span>
-    <span class="outil-info">Contrôle les connexions et les autorisations</span>
+    <span class="outil-nom">Cloudinary</span>
+    <span class="outil-info">Images, vidéos et quota</span>
   </span>
 </button>
     <p id="compte" class="compte" hidden></p>
   </section>
 
   <section id="vue-firebase" hidden>
+    <div id="onglet-apps">
     <input id="recherche" class="recherche" type="search" placeholder="Rechercher un projet" aria-label="Rechercher un projet" autocomplete="off" hidden>
     <div id="etat-projets" aria-live="polite"></div>
     <ul id="liste-projets" class="liste"></ul>
+    </div>
+    <div id="onglet-firebase" aria-live="polite" hidden></div>
   </section>
 <section id="vue-projet" class="bord" hidden></section>
 <section id="vue-client" class="client" aria-live="polite" hidden></section>
+<section id="vue-cloudinary" aria-live="polite" hidden></section>
 </main>
+<nav id="barre" class="barre" aria-label="Catégories" hidden></nav>
 
 <div id="voile" class="voile" hidden>
   <div class="modale" role="dialog" aria-modal="true" aria-labelledby="modale-titre">
@@ -867,10 +973,12 @@ const CLIENT_ID = '647312461164-msabgjuo2bafqug9aip65voo3opcklm4.apps.googleuser
 // firebase : projets, config, comptes, rules Firestore et Storage
 // firebase.database + userinfo.email : rules et données Realtime Database
 // datastore : données Firestore
+// monitoring.read : consommations, en lecture seule
 const PERMISSIONS = [
   'https://www.googleapis.com/auth/firebase',
   'https://www.googleapis.com/auth/firebase.database',
   'https://www.googleapis.com/auth/datastore',
+  'https://www.googleapis.com/auth/monitoring.read',
   'https://www.googleapis.com/auth/userinfo.email'
 ];
 // Demandées au client seulement : créer son projet, y ajouter Firebase et donner l'accès.
@@ -887,6 +995,26 @@ const PROPRIETAIRE = {
 };
 // Gérer Firebase et activer ses services. Le client reste seul propriétaire.
 const ROLES_CLIENT = ['roles/firebase.admin', 'roles/serviceusage.serviceUsageAdmin'];
+// Catégories de la barre du bas, pour chaque partie : [nom technique, texte, dessin de l'icône].
+const BARRES = {
+  firebase: [
+    ['apps', 'Apps', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'],
+    ['clients', 'Clients', '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.8 3.3-5.5 7-5.5s6.4 1.7 7 5.5"/>'],
+    ['quota', 'Quota', '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>'],
+    ['outils', 'Outils', '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>']
+  ],
+  projet: [
+    ['rules', 'Rules', '<path d="M12 3.5l7 2.5v5.5c0 4.3-2.8 7.3-7 9-4.2-1.7-7-4.7-7-9V6z"/>'],
+    ['contenu', 'Contenu', '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.500V6"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>'],
+    ['ia', 'IA', '<path d="M5 5h14v10.5h-7L8 19v-3.500H5z"/>'],
+    ['app', 'App', '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'],
+    ['quota', 'Quota', '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>']
+  ],
+  cloudinary: [
+    ['fichiers', 'Fichiers', '<path d="M3.5 6.5h6l2 2.5h9v9.5h-17z"/>'],
+    ['quota', 'Quota', '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>']
+  ]
+};
 
 const CLE_EMAIL = 'bzone_email';
 const CLE_DERNIER = 'bzone_dernier_projet';
@@ -916,7 +1044,14 @@ const etat = {
   services: {},
   demandes: {},
   jetonGithub: '',
-  avisGithub: ''
+  avisGithub: '',
+  onglets: { firebase: 'apps', projet: 'rules', cloudinary: 'fichiers' },
+  quotas: {},
+  chargement: null,
+  cloudinary: null,
+  dossier: '',
+  limiteFichiers: 100,
+  clientsChanges: false
 };
 
 function echapper(texte) {
@@ -1195,7 +1330,8 @@ async function ouvrirFirebase() {
     afficherProjets();
     return;
   }
-  await chargerProjets();
+  etat.chargement = chargerProjets();
+  await etat.chargement;
 }
 
 async function chargerProjets() {
@@ -1228,7 +1364,12 @@ try {
 function afficherProjets() {
 const zone = $('etat-projets');
 const filtre = $('recherche').value.trim().toLowerCase();
-const visibles = etat.apps.filter((a) => (a.nom + ' ' + a.detail).toLowerCase().includes(filtre));
+const dernier = lireDernier();
+// La dernière app ouverte reste en haut de la liste.
+const estDerniere = (a) => Number(Boolean(dernier) && a.projet.id === dernier.id);
+const visibles = etat.apps
+  .filter((a) => (a.nom + ' ' + a.detail).toLowerCase().includes(filtre))
+  .sort((a, b) => estDerniere(b) - estDerniere(a));
 
 $('recherche').hidden = etat.apps.length < 6;
 zone.innerHTML = '';
@@ -1272,8 +1413,9 @@ function clicListe(evenement) {
 ouvrirProjet(etat.apps.find((a) => a.cle === tete.dataset.projet));
 }
 const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
-function ouvrirProjet(app) {
+function ouvrirProjet(app, onglet = 'rules') {
   etat.app = app;
+  etat.onglets.projet = onglet;
   ecrireMemo(CLE_DERNIER, JSON.stringify({ id: app.projet.id, nom: app.nom }));
   history.pushState({ vue: 'projet' }, '');
   montrerVue('projet');
@@ -1283,7 +1425,7 @@ function ouvrirProjet(app) {
     compterContenu(app.projet);
   }
 }
-// Tableau de bord du projet ouvert.
+// Tableau de bord du projet ouvert, selon l'onglet choisi dans la barre du bas.
 function afficherProjet() {
   const { projet, depot } = etat.app;
   const bilan = etat.bilans[projet.id] || {};
@@ -1303,7 +1445,7 @@ function afficherProjet() {
   const rules = Object.entries(SERVICES).map(([service, infos]) => {
     return rangee('rules', infos.nom, texteBilan(bilan[service]), bilan[service] > 0, service);
   });
-  const liens = [rangee('rapport', 'Rapport pour l’IA', 'Tout le contexte pour démarrer une conversation'), rangee('notes', 'Notes du projet', 'But de l’app et décisions, jointes au rapport'), rangee('config', 'Config Firebase')];
+  const liens = [rangee('config', 'Config Firebase')];
   if (depot) {
     liens.push(rangee('code', 'Copier le code', 'index.html, depuis GitHub'));
     if (depot.has_pages) {
@@ -1313,27 +1455,33 @@ function afficherProjet() {
   }
   liens.push(rangee('console', 'Console Firebase'));
 
-  $('vue-projet').innerHTML = `
-    <div class="bord-ia">
-      <button class="bouton bouton-principal" type="button" data-outil="demander">Demander à l’IA</button>
-      <button class="bouton" type="button" data-outil="coller">Coller la réponse</button>
-    </div>
-    <div>
-      <h2>Rules</h2>
-      <div class="groupe">${rules.join('')}</div>
-    </div>
-    <div>
-      <h2>Contenu</h2>
+  const zone = $('vue-projet');
+  const onglet = etat.onglets.projet;
+  if (onglet === 'quota') {
+    remplirZone(zone, pageQuotaProjet);
+    return;
+  }
+  const pages = {
+    rules: () => `<div class="groupe">${rules.join('')}</div>`,
+    contenu: () => `
       <div class="groupe">
         ${rangee('utilisateurs', 'Utilisateurs', compteurs.comptes || 'Comptage…')}
         ${rangee('donnees', 'Données Realtime', compteurs.dossiers || 'Comptage…')}
         ${rangee('journal', 'Journal', 'Ce que Bzone a changé, et retour en arrière')}
+      </div>`,
+    ia: () => `
+      <div class="bord-ia">
+        <button class="bouton bouton-principal" type="button" data-outil="demander">Demander à l’IA</button>
+        <button class="bouton" type="button" data-outil="coller">Coller la réponse</button>
       </div>
-    </div>
-    <div>
-      <h2>App</h2>
-      <div class="groupe">${liens.join('')}</div>
-    </div>`;
+      <div class="groupe">
+        ${rangee('rapport', 'Rapport pour l’IA', 'Tout le contexte pour démarrer une conversation')}
+        ${rangee('notes', 'Notes du projet', 'But de l’app et décisions, jointes au rapport')}
+      </div>`,
+    app: () => `<div class="groupe">${liens.join('')}</div>`
+  };
+  zone.tour = null;
+  zone.innerHTML = pages[onglet]();
 }
 function texteBilan(valeur) {
   if (valeur === undefined) return 'Vérification…';
@@ -1364,17 +1512,35 @@ async function compterContenu(projet) {
   rafraichirProjet(projet);
 }
 function rafraichirProjet(projet) {
-  if (etat.vue === 'projet' && etat.app.projet.id === projet.id) {
+  if (etat.vue === 'projet' && etat.onglets.projet !== 'quota' && etat.app.projet.id === projet.id) {
     afficherProjet();
   }
 }
-// Dans un projet, on ne recharge que ce projet.
+// Recharge seulement la page affichée.
 async function actualiser() {
-  if (etat.vue !== 'projet') {
-    chargerProjets();
+  const onglet = etat.onglets[etat.vue];
+  if (etat.vue === 'cloudinary') {
+    etat.cloudinary = null;
+    afficherOnglet();
+    return;
+  }
+  if (etat.vue === 'firebase') {
+    if (onglet === 'apps') {
+      etat.chargement = chargerProjets();
+      return;
+    }
+    if (onglet === 'quota') {
+      etat.quotas = {};
+    }
+    afficherOnglet();
     return;
   }
   const { projet } = etat.app;
+  if (onglet === 'quota') {
+    delete etat.quotas[projet.id];
+    afficherOnglet();
+    return;
+  }
   try {
     await seConnecter();
   } catch (erreur) {
@@ -1402,16 +1568,6 @@ function lireDernier() {
     return JSON.parse(lireMemo(CLE_DERNIER)) || null;
   } catch (e) {
     return null;
-  }
-}
-async function reprendreProjet() {
-  const dernier = lireDernier();
-  history.pushState({ vue: 'firebase' }, '');
-  montrerVue('firebase');
-  await ouvrirFirebase();
-  const app = etat.apps.find((a) => a.projet.id === dernier.id);
-  if (app && etat.vue === 'firebase') {
-    ouvrirProjet(app);
   }
 }
 
@@ -3122,6 +3278,21 @@ const CONTROLES = [
     }
   },
   {
+    nom: 'Mesure des quotas Firebase',
+    api: 'monitoring.googleapis.com',
+    tester: async () => {
+      await lireMesure(PROJET_BZONE, MESURES[0].mesure, 'dernier');
+      return 'Service accessible';
+    }
+  },
+  {
+    nom: 'Cloudinary',
+    tester: async () => {
+      const { plan } = await appelCloudinary('/usage');
+      return 'Connecté' + (plan ? ` (${plan})` : '');
+    }
+  },
+  {
     nom: 'GitHub',
     tester: async () => {
       etat.jetonGithub = etat.jetonGithub || await lireBzone('reglages/github') || '';
@@ -3178,22 +3349,431 @@ function verifierBzone() {
       <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier le rapport</button>`;
   }, false);
 }
-function ouvrirClients() {
-  ouvrirPanneau('Clients', 'Chaque projet est créé sur le compte du client', async (panneau) => {
-    const [fiches, projets] = await Promise.all([lireBzone('clients'), lireProjets()]);
-    const clients = Object.entries(fiches || {})
-      .map(([projetId, fiche]) => ({ projetId, ...fiche, pret: projets.some((p) => p.id === projetId) }))
-      .sort((a, b) => b.date.localeCompare(a.date));
-    panneau.choix = [nouveauClient, ...clients.map((client) => () => ouvrirClient(client))];
-    return `
-      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Nouveau client</button>
-      ${clients.length ? '' : '<p class="aide">Aucun client pour le moment.</p>'}
-      ${clients.map((client, i) => `
-        <button class="ligne" type="button" data-action="choisir" data-index="${i + 1}">
-          ${echapper(client.nom)}
-          <span class="ligne-detail">${echapper(client.app)} : ${client.pret ? 'projet prêt' : 'en attente du client'}</span>
-        </button>`).join('')}`;
+function afficherBarre() {
+  const onglets = BARRES[etat.vue];
+  $('barre').hidden = !onglets;
+  document.body.classList.toggle('avec-barre', Boolean(onglets));
+  if (!onglets) {
+    return;
+  }
+  $('barre').innerHTML = onglets.map(([cle, nom, dessin]) => `
+    <button type="button" data-onglet="${cle}" ${etat.onglets[etat.vue] === cle ? 'aria-current="page"' : ''}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${dessin}</svg>
+      ${nom}
+    </button>`).join('');
+}
+function changerOnglet(onglet) {
+  etat.onglets[etat.vue] = onglet;
+  afficherBarre();
+  afficherOnglet();
+  window.scrollTo(0, 0);
+}
+function afficherOnglet() {
+  if (etat.vue === 'projet') {
+    afficherProjet();
+  } else if (etat.vue === 'cloudinary') {
+    afficherCloudinary();
+  } else if (etat.vue === 'firebase') {
+    const onglet = etat.onglets.firebase;
+    const zone = $('onglet-firebase');
+    $('onglet-apps').hidden = onglet !== 'apps';
+    zone.hidden = onglet === 'apps';
+    if (onglet === 'clients') {
+      remplirZone(zone, pageClients);
+    } else if (onglet === 'quota') {
+      remplirZone(zone, pageQuotas);
+    } else if (onglet === 'outils') {
+      pageOutils(zone);
+    }
+  }
+}
+// Si une autre page est demandée pendant le chargement, l'ancien résultat est ignoré.
+async function remplirZone(zone, charger) {
+  const tour = {};
+  zone.tour = tour;
+  afficherChargement(zone, 'Chargement…');
+  try {
+    await seConnecter();
+    const contenu = await charger(zone);
+    if (zone.tour === tour) {
+      zone.innerHTML = contenu;
+    }
+  } catch (erreur) {
+    if (zone.tour === tour) {
+      afficherErreur(zone, erreur, () => remplirZone(zone, charger));
+    }
+  }
+}
+// Boutons des pages (attribut data-page) : l'action correspondante est dans zone.choix.
+function clicZone(evenement) {
+  const bouton = evenement.target.closest('[data-page]');
+  if (bouton) {
+    evenement.currentTarget.choix[Number(bouton.dataset.page)](bouton);
+  }
+}
+function rangeePage(index, nom, detail) {
+  return `
+    <button class="rangee" type="button" data-page="${index}">
+      <span class="rangee-textes">
+        <span class="rangee-nom">${echapper(nom)}</span>
+        <span class="rangee-detail">${echapper(detail)}</span>
+      </span>
+      ${CHEVRON}
+    </button>`;
+}
+function pageOutils(zone) {
+  zone.tour = null;
+  zone.choix = [verifierBzone, ouvrirGithub];
+  zone.innerHTML = `
+    <div class="groupe">
+      ${rangeePage(0, 'Vérifier Bzone', 'Contrôle les connexions et les autorisations')}
+      ${rangeePage(1, 'Connecter GitHub', 'Ajouter ou remplacer le token')}
+      <a class="rangee" href="https://console.cloud.google.com/auth/audience?project=${PROJET_BZONE}" target="_blank" rel="noopener">
+        <span class="rangee-textes">
+          <span class="rangee-nom">Testeurs Google</span>
+          <span class="rangee-detail">Ajouter ou retirer une adresse</span>
+        </span>
+        ${CHEVRON}
+      </a>
+    </div>`;
+}
+// Consommations lues dans Google Cloud Monitoring. « limite » est la limite de la formule gratuite.
+// Quand Google donne la vraie limite du projet (mesureLimite), c'est elle qui est utilisée.
+const MESURES = [
+  { service: 'Realtime Database', nom: 'Données stockées', mesure: 'firebasedatabase.googleapis.com/storage/total_bytes', mesureLimite: 'firebasedatabase.googleapis.com/storage/limit', limite: 1e9, unite: 'octets', calcul: 'dernier' },
+  { service: 'Realtime Database', nom: 'Téléchargé ce mois', mesure: 'firebasedatabase.googleapis.com/network/monthly_sent', mesureLimite: 'firebasedatabase.googleapis.com/network/monthly_sent_limit', limite: 10e9, unite: 'octets', calcul: 'dernier' },
+  { service: 'Realtime Database', nom: 'Connexions, maximum du jour', mesure: 'firebasedatabase.googleapis.com/network/active_connections', limite: 100, unite: 'nombre', calcul: 'maximum' },
+  { service: 'Firestore', nom: 'Données stockées', mesure: 'firestore.googleapis.com/storage/data_and_index_storage_bytes', limite: 1073741824, unite: 'octets', calcul: 'dernier' },
+  { service: 'Firestore', nom: 'Lectures du jour', mesure: 'firestore.googleapis.com/document/read_ops_count', limite: 50000, unite: 'nombre', calcul: 'total' },
+  { service: 'Firestore', nom: 'Écritures du jour', mesure: 'firestore.googleapis.com/document/write_ops_count', limite: 20000, unite: 'nombre', calcul: 'total' },
+  { service: 'Firestore', nom: 'Suppressions du jour', mesure: 'firestore.googleapis.com/document/delete_ops_count', limite: 20000, unite: 'nombre', calcul: 'total' },
+  { service: 'Hosting', nom: 'Fichiers stockés', mesure: 'firebasehosting.googleapis.com/storage/total_bytes', mesureLimite: 'firebasehosting.googleapis.com/storage/limit', limite: 10e9, unite: 'octets', calcul: 'dernier' },
+  { service: 'Hosting', nom: 'Envoyé aujourd’hui', mesure: 'firebasehosting.googleapis.com/network/sent_bytes_count', limite: 360e6, unite: 'octets', calcul: 'total' }
+];
+// Les compteurs du jour de Firebase repartent à zéro à minuit, heure du Pacifique.
+function secondesDepuisMinuit(date) {
+  const heure = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(date);
+  const [h, m, s] = heure.split(':').map(Number);
+  return Math.max(h * 3600 + m * 60 + s, 60);
+}
+// Renvoie un nombre, ou null si Google n'a aucune donnée pour cette mesure.
+async function lireMesure(projetId, mesure, calcul) {
+  const fin = new Date();
+  const duree = calcul === 'dernier' ? 2 * 86400 : secondesDepuisMinuit(fin);
+  const parametres = new URLSearchParams({
+    filter: `metric.type = "${mesure}"`,
+    'interval.startTime': new Date(fin.getTime() - duree * 1000).toISOString(),
+    'interval.endTime': fin.toISOString(),
+    'aggregation.alignmentPeriod': duree + 's',
+    'aggregation.perSeriesAligner': { dernier: 'ALIGN_NEXT_OLDER', maximum: 'ALIGN_MAX', total: 'ALIGN_SUM' }[calcul],
+    'aggregation.crossSeriesReducer': 'REDUCE_SUM',
+    view: 'FULL'
   });
+  let timeSeries = [];
+  try {
+    const reponse = await appelGoogle(`https://monitoring.googleapis.com/v3/projects/${projetId}/timeSeries?${parametres}`);
+    timeSeries = reponse.timeSeries || [];
+  } catch (erreur) {
+    // 404 : ce projet n'a jamais utilisé ce service.
+    if (erreur.statut !== 404) {
+      throw erreur;
+    }
+  }
+  const point = timeSeries.length && timeSeries[0].points && timeSeries[0].points[0];
+  return point ? Number(point.value.int64Value ?? point.value.doubleValue ?? 0) : null;
+}
+// Consommations actives d'un projet. Le résultat est gardé jusqu'à l'appui sur Actualiser.
+function lireQuotas(projet) {
+  if (!etat.quotas[projet.id]) {
+    etat.quotas[projet.id] = Promise.all(MESURES.map(async (m) => {
+      const utilise = await lireMesure(projet.id, m.mesure, m.calcul);
+      if (!utilise) {
+        return null;
+      }
+      const limite = m.mesureLimite ? await lireMesure(projet.id, m.mesureLimite, 'dernier') : 0;
+      return { ...m, utilise, limite: limite > 0 ? limite : m.limite };
+    })).then((mesures) => mesures.filter(Boolean)).catch((erreur) => {
+      delete etat.quotas[projet.id];
+      throw erreur;
+    });
+  }
+  return etat.quotas[projet.id];
+}
+function formaterQuantite(valeur, unite) {
+  const nombre = (n, decimales) => n.toLocaleString('fr-FR', { maximumFractionDigits: decimales });
+  if (unite !== 'octets') {
+    return nombre(valeur, 2);
+  }
+  const [diviseur, nom] = [[1e9, 'Go'], [1e6, 'Mo'], [1e3, 'Ko']].find(([d]) => valeur >= d) || [1, 'octets'];
+  return `${nombre(valeur / diviseur, valeur / diviseur < 10 ? 1 : 0)} ${nom}`;
+}
+function jauge({ nom, utilise, limite, unite }) {
+  const part = (utilise / limite) * 100;
+  const pourcent = part > 0 && part < 1 ? 'moins de 1' : Math.floor(part).toLocaleString('fr-FR');
+  const niveau = part >= 90 ? 'jauge-pleine' : (part >= 70 ? 'jauge-haute' : '');
+  const reste = limite - utilise;
+  return `
+    <span class="jauge" style="display: block">
+      <span class="jauge-tete">
+        <span>${echapper(nom)}</span>
+        <span>${formaterQuantite(utilise, unite)} sur ${formaterQuantite(limite, unite)}</span>
+      </span>
+      <span class="jauge-piste"><span class="jauge-plein ${niveau}" style="width: ${Math.min(part, 100)}%"></span></span>
+      <span class="jauge-reste">${reste > 0 ? `Il reste ${formaterQuantite(reste, unite)}` : 'Limite gratuite atteinte'} (${pourcent} % utilisé)</span>
+    </span>`;
+}
+// Remplace le message technique de Google quand le service de mesure n'est pas activé.
+function erreurQuotas(erreur) {
+  if (/has not been used|disabled/i.test(erreur.message)) {
+    return new Error('Le service de mesure de Google n’est pas activé. Ouvre Outils, puis « Vérifier Bzone » : le lien pour l’activer y est.');
+  }
+  return erreur;
+}
+// Une carte par app active, la plus proche de sa limite en premier.
+async function pageQuotas(zone) {
+  await etat.chargement;
+  if (!etat.apps.length) {
+    throw new Error('Tes apps ne sont pas chargées. Ouvre l’onglet Apps, puis reviens ici.');
+  }
+  let premiereErreur = null;
+  const illisibles = [];
+  const lectures = await Promise.all(etat.apps.map(async (app) => {
+    try {
+      const mesures = await lireQuotas(app.projet);
+      return { app, mesures: [...mesures].sort((a, b) => b.utilise / b.limite - a.utilise / a.limite) };
+    } catch (erreur) {
+      if (erreur.connexion) {
+        throw erreur;
+      }
+      premiereErreur = premiereErreur || erreur;
+      illisibles.push(app.nom);
+      return null;
+    }
+  }));
+  const lues = lectures.filter(Boolean);
+  if (!lues.length) {
+    throw erreurQuotas(premiereErreur);
+  }
+  const actives = lues.filter((l) => l.mesures.length)
+    .sort((a, b) => b.mesures[0].utilise / b.mesures[0].limite - a.mesures[0].utilise / a.mesures[0].limite);
+  const calmes = lues.filter((l) => !l.mesures.length).map((l) => l.app.nom);
+  zone.choix = actives.map(({ app }) => () => ouvrirProjet(app, 'quota'));
+  return `
+    <p class="aide">Chaque app a ses propres limites gratuites. Voici la plus utilisée de chacune : touche une app pour tout voir.</p>
+    ${actives.map(({ app, mesures }, i) => `
+      <button class="carte" type="button" data-page="${i}">
+        <h3>${echapper(app.nom)}</h3>
+        ${jauge({ ...mesures[0], nom: `${mesures[0].service} : ${mesures[0].nom.toLowerCase()}` })}
+      </button>`).join('') || '<p class="aide">Aucune app n’a de consommation pour le moment.</p>'}
+    ${calmes.length ? `<p class="aide">Sans consommation : ${echapper(calmes.join(', '))}.</p>` : ''}
+    ${illisibles.length ? `<div class="alerte">${listeAlertes(['Lecture impossible : ' + illisibles.join(', ')])}</div>` : ''}`;
+}
+async function pageQuotaProjet() {
+  let mesures;
+  try {
+    mesures = await lireQuotas(etat.app.projet);
+  } catch (erreur) {
+    throw erreurQuotas(erreur);
+  }
+  const services = [...new Set(mesures.map((m) => m.service))];
+  return `
+    <div>
+      ${services.map((service) => `
+        <div class="carte">
+          <h3>${service}</h3>
+          ${mesures.filter((m) => m.service === service).map(jauge).join('')}
+        </div>`).join('') || '<p class="aide">Aucune consommation pour le moment.</p>'}
+      <p class="aide">Limites de la formule gratuite. Les chiffres du jour repartent à zéro à minuit en Californie, donc le matin en France. Google les met à jour avec quelques minutes de retard.</p>
+    </div>`;
+}
+// Worker qui garde les clés Cloudinary. Il vérifie que la demande vient bien du compte Google du propriétaire.
+const API_CLOUDINARY = 'https://bzone-cloudinary.mmm1747lb.workers.dev';
+async function appelCloudinary(chemin, options) {
+  try {
+    return await appelGoogle(API_CLOUDINARY + chemin, options);
+  } catch (erreur) {
+    if (erreur.reseau) {
+      throw new Error('Le Worker bzone-cloudinary ne répond pas. Vérifie ta connexion, et qu’il est bien déployé avec Workode.');
+    }
+    throw erreur;
+  }
+}
+// Liste tous les fichiers en une fois (10 000 au plus), puis Bzone navigue sans rappeler Cloudinary.
+function lireFichiers() {
+  if (!etat.cloudinary) {
+    etat.cloudinary = (async () => {
+      const fichiers = [];
+      let suite = '';
+      let page = 0;
+      do {
+        const lot = await appelCloudinary('/fichiers' + (suite ? '?suite=' + encodeURIComponent(suite) : ''));
+        fichiers.push(...lot.fichiers);
+        suite = lot.suite;
+        page += 1;
+      } while (suite && page < 20);
+      return { fichiers, partiel: Boolean(suite) };
+    })().catch((erreur) => {
+      etat.cloudinary = null;
+      throw erreur;
+    });
+  }
+  return etat.cloudinary;
+}
+// Regroupe les fichiers situés sous « parent » par sous-dossier direct.
+function resumerDossiers(fichiers, parent) {
+  const debut = parent ? parent + '/' : '';
+  const dossiers = {};
+  fichiers.forEach((f) => {
+    if (f.dossier !== parent && f.dossier.startsWith(debut)) {
+      const nom = f.dossier.slice(debut.length).split('/')[0];
+      dossiers[nom] = dossiers[nom] || { nom, chemin: debut + nom, nombre: 0, taille: 0 };
+      dossiers[nom].nombre += 1;
+      dossiers[nom].taille += f.taille;
+    }
+  });
+  return Object.values(dossiers).sort((a, b) => b.taille - a.taille);
+}
+function compterFichiers(nombre) {
+  return nombre > 1 ? `${nombre.toLocaleString('fr-FR')} fichiers` : `${nombre} fichier`;
+}
+function afficherCloudinary() {
+  remplirZone($('vue-cloudinary'), etat.onglets.cloudinary === 'quota' ? pageQuotaCloudinary : pageFichiers);
+}
+async function pageFichiers(zone) {
+  const { fichiers, partiel } = await lireFichiers();
+  const dossiers = resumerDossiers(fichiers, etat.dossier);
+  const ici = fichiers.filter((f) => f.dossier === etat.dossier);
+  const visibles = ici.slice(0, etat.limiteFichiers);
+  zone.choix = [
+    ...dossiers.map((d) => () => ouvrirDossier(d.chemin)),
+    ...visibles.map((f) => () => ouvrirFichier(f)),
+    () => {
+      etat.limiteFichiers += 100;
+      afficherCloudinary();
+    }
+  ];
+  const lignesDossiers = dossiers.map((d, i) => rangeePage(i, d.nom, `${compterFichiers(d.nombre)}, ${formaterQuantite(d.taille, 'octets')}`));
+  const lignesFichiers = visibles.map((f, i) => {
+    const detail = [f.format || f.type, formaterQuantite(f.taille, 'octets'), dateLisible(f.date)].join(', ');
+    return rangeePage(dossiers.length + i, f.nom, detail);
+  });
+  return `
+    <div class="bord">
+      ${etat.dossier ? `<p class="aide">Dossier : ${echapper(etat.dossier)}</p>` : ''}
+      ${partiel ? `<div class="alerte">${listeAlertes([`Seuls les ${compterFichiers(fichiers.length)} les plus récents sont affichés.`])}</div>` : ''}
+      ${lignesDossiers.length ? `<div><h2>Dossiers</h2><div class="groupe">${lignesDossiers.join('')}</div></div>` : ''}
+      ${lignesFichiers.length ? `<div><h2>${compterFichiers(ici.length)}${etat.dossier ? '' : ' hors dossier'}</h2><div class="groupe">${lignesFichiers.join('')}</div></div>` : ''}
+      ${ici.length > visibles.length ? `<button class="bouton" type="button" data-page="${zone.choix.length - 1}">Afficher plus de fichiers</button>` : ''}
+      ${dossiers.length || ici.length ? '' : '<p class="aide">Aucun fichier ici.</p>'}
+    </div>`;
+}
+function ouvrirDossier(chemin) {
+  etat.dossier = chemin;
+  etat.limiteFichiers = 100;
+  history.pushState({ vue: 'cloudinary', dossier: chemin }, '');
+  montrerVue('cloudinary');
+  afficherCloudinary();
+  window.scrollTo(0, 0);
+}
+function ouvrirFichier(fichier) {
+  ouvrirPanneau(fichier.nom, fichier.dossier || 'Hors dossier', (panneau) => {
+    panneau.textes = [fichier.lien];
+    panneau.choix = [() => confirmerSuppression(fichier)];
+    return `
+      ${fichier.type === 'image' ? `<img class="apercu" src="${echapper(fichier.lien)}" alt="">` : ''}
+      <p class="aide">${echapper([fichier.format || fichier.type, formaterQuantite(fichier.taille, 'octets'), dateLisible(fichier.date)].join(', '))}</p>
+      <button class="bouton bouton-principal" type="button" data-action="copier-config" data-index="0">Copier le lien</button>
+      <a class="ligne" href="${echapper(fichier.lien)}" target="_blank" rel="noopener">Ouvrir le fichier</a>
+      <button class="bouton" type="button" data-action="choisir" data-index="0">Supprimer ce fichier</button>`;
+  }, false);
+}
+function confirmerSuppression(fichier) {
+  ouvrirPanneau('Supprimer ce fichier ?', fichier.nom, (panneau) => {
+    panneau.choix = [() => supprimerFichier(fichier), () => ouvrirFichier(fichier)];
+    return `
+      <div class="alerte">${listeAlertes([
+        'Cette suppression est définitive.',
+        'Si une de tes apps utilise ce lien, l’image ou la vidéo n’y apparaîtra plus.'
+      ])}</div>
+      <button class="bouton bouton-principal" type="button" data-action="choisir" data-index="0">Supprimer</button>
+      <button class="bouton" type="button" data-action="choisir" data-index="1">Annuler</button>`;
+  }, false);
+}
+function supprimerFichier(fichier) {
+  ouvrirPanneau('Suppression du fichier', fichier.nom, async () => {
+    await envoyerCloudinary('/fichiers', { id: fichier.id, type: fichier.type, livraison: fichier.livraison }, 'DELETE');
+    const liste = await lireFichiers();
+    liste.fichiers = liste.fichiers.filter((f) => f !== fichier);
+    afficherCloudinary();
+    $('panneau-titre').textContent = 'Fichier supprimé';
+    return `
+      <p class="aide">Une copie peut rester visible quelques minutes sur internet.</p>
+      <button class="bouton bouton-principal" type="button" data-action="fermer">Terminé</button>`;
+  });
+}
+function envoyerCloudinary(chemin, corps, method) {
+  return appelCloudinary(chemin, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+}
+async function pageQuotaCloudinary() {
+  const [usage, { fichiers, partiel }] = await Promise.all([appelCloudinary('/usage'), lireFichiers()]);
+  const credits = usage.credits || {};
+  const postes = [
+    ['Stockage', usage.storage, 'octets'],
+    ['Envoyé aux visiteurs', usage.bandwidth, 'octets'],
+    ['Transformations d’images', usage.transformations, 'nombre']
+  ].filter(([, poste]) => poste && poste.usage > 0);
+  const lignes = postes.map(([nom, poste, unite]) => {
+    if (poste.limit > 0) {
+      return jauge({ nom, utilise: poste.usage, limite: poste.limit, unite });
+    }
+    const cout = poste.credits_usage === undefined ? '' : ` (${formaterQuantite(poste.credits_usage, 'nombre')} crédit)`;
+    return `<span class="jauge jauge-tete"><span>${nom}</span><span>${formaterQuantite(poste.usage, unite)}${cout}</span></span>`;
+  });
+
+  const apps = resumerDossiers(fichiers, '');
+  const seuls = fichiers.filter((f) => !f.dossier);
+  if (seuls.length) {
+    apps.push({ nom: 'Hors dossier', nombre: seuls.length, taille: seuls.reduce((total, f) => total + f.taille, 0) });
+    apps.sort((a, b) => b.taille - a.taille);
+  }
+  const total = apps.reduce((somme, a) => somme + a.taille, 0) || 1;
+  return `
+    <div class="bord">
+      <div class="carte">
+        <h3>Compte Cloudinary${usage.plan ? ` (${echapper(usage.plan)})` : ''}</h3>
+        ${credits.limit > 0 ? jauge({ nom: 'Crédits', utilise: credits.usage || 0, limite: credits.limit, unite: 'nombre' }) : ''}
+        ${lignes.join('')}
+      </div>
+      <div>
+        <h2>Stockage par dossier</h2>
+        ${apps.length ? `<div class="carte">${apps.map((a) => `
+          <span class="jauge" style="display: block">
+            <span class="jauge-tete"><span>${echapper(a.nom)}</span><span>${formaterQuantite(a.taille, 'octets')}</span></span>
+            <span class="jauge-piste"><span class="jauge-plein" style="width: ${(a.taille / total) * 100}%"></span></span>
+            <span class="jauge-reste">${compterFichiers(a.nombre)}</span>
+          </span>`).join('')}</div>` : '<p class="aide">Aucun fichier pour le moment.</p>'}
+        <p class="aide">${partiel ? 'Calcul fait sur les fichiers les plus récents seulement. ' : ''}Tailles des fichiers d’origine. Cloudinary ne donne pas le trafic par dossier.${usage.last_updated ? ` Chiffres du compte mis à jour le ${echapper(usage.last_updated)}.` : ''}</p>
+      </div>
+    </div>`;
+}
+// Ferme le panneau s'il est ouvert, puis montre la liste des clients à jour.
+function ouvrirClients() {
+  etat.clientsChanges = true;
+  history.back();
+}
+async function pageClients(zone) {
+  const [fiches, projets] = await Promise.all([lireBzone('clients'), lireProjets()]);
+  const clients = Object.entries(fiches || {})
+    .map(([projetId, fiche]) => ({ projetId, ...fiche, pret: projets.some((p) => p.id === projetId) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  zone.choix = [nouveauClient, ...clients.map((client) => () => ouvrirClient(client))];
+  return `
+    <div class="bord">
+      <button class="bouton bouton-principal" type="button" data-page="0">Nouveau client</button>
+      ${clients.length ? `<div class="groupe">${clients.map((client, i) => {
+        return rangeePage(i + 1, client.nom, `${client.app} : ${client.pret ? 'projet prêt' : 'en attente du client'}`);
+      }).join('')}</div>` : '<p class="aide">Aucun client pour le moment.</p>'}
+    </div>`;
 }
 function nouveauClient() {
   ouvrirPanneau('Nouveau client', 'Bzone prépare le lien à lui envoyer', async () => {
@@ -3237,6 +3817,7 @@ async function creerClient(bouton) {
   try {
     await seConnecter();
     await ecrireBzone(`clients/${client.projetId}`, { nom, email, app, date: client.date });
+    etat.clientsChanges = true;
     ouvrirClient(client);
   } catch (erreur) {
     // On garde le formulaire rempli.
@@ -3295,9 +3876,9 @@ function ouvrirClient(client) {
 function ouvrirProjetClient() {
   const { projetId } = etat.panneau.client;
   window.addEventListener('popstate', async () => {
-    history.pushState({ vue: 'firebase' }, '');
-    montrerVue('firebase');
-    await chargerProjets();
+    changerOnglet('apps');
+    etat.chargement = chargerProjets();
+    await etat.chargement;
     const app = etat.apps.find((a) => a.projet.id === projetId);
     if (app && etat.vue === 'firebase') {
       ouvrirProjet(app);
@@ -3324,6 +3905,7 @@ function retirerClient() {
 function supprimerClient(client) {
   ouvrirPanneau('Suppression du client', `${client.nom}, ${client.app}`, async (panneau) => {
     await ecrireBzone(`clients/${client.projetId}`, null);
+    etat.clientsChanges = true;
     $('panneau-titre').textContent = 'Client supprimé';
     panneau.textes = [client.email];
     panneau.choix = [ouvrirClients];
@@ -4160,11 +4742,10 @@ $('vue-firebase').hidden = vue !== 'firebase';
 $('vue-projet').hidden = vue !== 'projet';
 $('btn-retour').hidden = vue === 'accueil';
 $('btn-actualiser').hidden = vue === 'accueil';
-$('titre').textContent = vue === 'projet' ? etat.app.nom : (vue === 'firebase' ? 'Mes apps' : 'Bzone');
-
-const dernier = lireDernier();
-$('btn-reprendre').hidden = !dernier;
-$('reprendre-nom').textContent = dernier ? dernier.nom : '';
+$('vue-cloudinary').hidden = vue !== 'cloudinary';
+const titres = { accueil: 'Bzone', firebase: 'Firebase', cloudinary: etat.dossier.split('/').pop() || 'Cloudinary' };
+$('titre').textContent = vue === 'projet' ? etat.app.nom : titres[vue];
+afficherBarre();
 }
 
 // Le bouton retour du téléphone ferme la modale, puis revient à l'accueil.
@@ -4175,6 +4756,10 @@ if (etat.panneau) {
     history.pushState({ vue: 'firebase', panneau: true }, '');
   } else {
     fermerPanneau();
+    if (etat.clientsChanges) {
+      etat.clientsChanges = false;
+      afficherOnglet();
+    }
   }
   return;
 }
@@ -4182,8 +4767,14 @@ if (etat.modale) {
   fermerRules();
 }
 const cible = evenement.state && evenement.state.vue;
-const vue = cible === 'firebase' || (cible === 'projet' && etat.app) ? cible : 'accueil';
+const vue = ['firebase', 'cloudinary'].includes(cible) || (cible === 'projet' && etat.app) ? cible : 'accueil';
+if (vue === 'cloudinary') {
+  etat.dossier = evenement.state.dossier || '';
+}
 montrerVue(vue);
+  if (vue === 'cloudinary') {
+    afficherOnglet();
+  }
   if (vue === 'firebase') {
     if (etat.projets.length) {
       afficherProjets();
@@ -4195,12 +4786,23 @@ montrerVue(vue);
 
 $('btn-firebase').addEventListener('click', () => {
   history.pushState({ vue: 'firebase' }, '');
+  etat.onglets.firebase = 'apps';
   montrerVue('firebase');
+  afficherOnglet();
   ouvrirFirebase();
 });
-$('btn-reprendre').addEventListener('click', reprendreProjet);
-$('btn-verifier').addEventListener('click', verifierBzone);
-$('btn-clients').addEventListener('click', ouvrirClients);
+$('btn-cloudinary').addEventListener('click', () => {
+  etat.onglets.cloudinary = 'fichiers';
+  ouvrirDossier('');
+});
+$('barre').addEventListener('click', (evenement) => {
+  const bouton = evenement.target.closest('[data-onglet]');
+  if (bouton) {
+    changerOnglet(bouton.dataset.onglet);
+  }
+});
+$('onglet-firebase').addEventListener('click', clicZone);
+$('vue-cloudinary').addEventListener('click', clicZone);
 // Un lien client ouvert dans un onglet où Bzone est déjà affichée.
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#client=')) {
